@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"slices"
 	"strconv"
 	"strings"
@@ -48,12 +49,27 @@ type mcpState struct {
 // mcpSession is one connection an agent opened with connect. It holds a
 // reference on the host's pooled connection until it is closed.
 type mcpSession struct {
-	id      string
-	host    assets.Host
-	client  *ssh.Client
+	id     string
+	host   assets.Host
+	client *ssh.Client
+	// execOK is whether commands run over the exec channel. It is false
+	// for a gateway that routes and refuses it (a bastion that serves
+	// only a shell), whose commands go over shell instead.
+	execOK  bool
+	shell   *mcpShell
 	release func()
 	since   time.Time
 	life    *mcpSessionLife
+}
+
+// mcpShell is a session's private shell for a gateway that refuses the
+// exec channel: dialed on the first command and kept for the next, with
+// mu serializing runs, since a shell takes one command at a time. A
+// session reads it through a pointer, so it is never copied.
+type mcpShell struct {
+	mu      sync.Mutex
+	run     commandRunner
+	release func()
 }
 
 // The session owns command cancellation, never the shared SSH transport.
@@ -67,7 +83,16 @@ type mcpSessionLife struct {
 func (s *mcpSession) close(done func()) {
 	s.life.cancel()
 	// Remote cancellation may wait for process cleanup; never block the UI thread.
-	go func() { defer done(); defer close(s.life.done); s.life.runs.Wait(); s.release() }()
+	go func() {
+		defer done()
+		defer close(s.life.done)
+		s.life.runs.Wait()
+		// runs.Wait orders the first command's shell dial before this read.
+		if s.shell != nil && s.shell.release != nil {
+			s.shell.release()
+		}
+		s.release()
+	}()
 }
 
 // mcpAsk is the risk notice shown before the endpoint is turned on. at
@@ -515,6 +540,7 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 	if err != nil {
 		return "", mcpDialErr(err)
 	}
+	execOK := a.gatewayExecChannel(h)
 	a.mcp.mu.Lock()
 	if ctx.Err() != nil || generation != a.mcp.generation {
 		a.mcp.mu.Unlock()
@@ -522,7 +548,10 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 		return "", context.Canceled
 	}
 	lifeCtx, lifeCancel := context.WithCancel(a.mcp.life)
-	s := &mcpSession{host: h, client: client, release: release, since: time.Now(), life: &mcpSessionLife{ctx: lifeCtx, cancel: lifeCancel, done: make(chan struct{})}}
+	s := &mcpSession{host: h, client: client, execOK: execOK, release: release, since: time.Now(), life: &mcpSessionLife{ctx: lifeCtx, cancel: lifeCancel, done: make(chan struct{})}}
+	if !execOK {
+		s.shell = &mcpShell{}
+	}
 	a.mcp.next++
 	s.id = "s" + strconv.Itoa(a.mcp.next)
 	a.mcp.pending--
@@ -546,6 +575,22 @@ func mcpDialErr(err error) error {
 		return errMCPNeedsInput
 	}
 	return fmt.Errorf("connect failed: %v", err)
+}
+
+// mcpShellRun runs one command over the session's private shell, dialing
+// it on first use. shell.mu serializes runs, since a shell takes one
+// command at a time; the same shell runner serves the AI tools.
+func (a *App) mcpShellRun(ctx context.Context, s *mcpSession, cmd, dir string, out io.Writer, timeout time.Duration) (int, error) {
+	s.shell.mu.Lock()
+	defer s.shell.mu.Unlock()
+	if s.shell.run == nil {
+		run, rel, err := a.dialShellRunner(ctx, s.host, nil)
+		if err != nil {
+			return -1, mcpDialErr(err)
+		}
+		s.shell.run, s.shell.release = run, rel
+	}
+	return s.shell.run.RunWithTimeout(ctx, cmd, dir, out, out, timeout)
 }
 
 func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (string, error) {
@@ -586,7 +631,6 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	if args.Timeout > 0 {
 		timeout = time.Duration(min(max(args.Timeout, int(remote.MinCommandTimeout/time.Second)), int(remote.MaxCommandTimeout/time.Second))) * time.Second
 	}
-	run := remote.New(s.client, remote.Options{CommandTimeout: timeout, TurnTimeout: remote.MaxCommandTimeout})
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	stop := context.AfterFunc(s.life.ctx, cancel)
@@ -600,7 +644,13 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	if err := aud.Record(policy.AuditRecord{Time: start, SessionID: "mcp-" + s.id, PaneID: "mcp", Agent: "mcp", Host: s.host.ID, Mode: "mcp", Where: string(policy.Remote), Command: policy.Redact(args.Command), Verdict: "started", Decider: "mcp"}); err != nil {
 		return "", mcpAuditError{"audit unavailable; command was not executed", err}
 	}
-	code, err := run.Run(runCtx, args.Command, args.Cwd, counted, counted)
+	var code int
+	var err error
+	if s.execOK {
+		code, err = remote.New(s.client, remote.Options{CommandTimeout: timeout, TurnTimeout: remote.MaxCommandTimeout}).Run(runCtx, args.Command, args.Cwd, counted, counted)
+	} else {
+		code, err = a.mcpShellRun(runCtx, s, args.Command, args.Cwd, counted, timeout)
+	}
 	text, limited := out.result()
 	if aud != nil {
 		grade := policy.NewEngine().Classify(policy.Action{Where: policy.Remote, Tool: "run_command", Command: args.Command, Dir: args.Cwd},

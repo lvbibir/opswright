@@ -1342,9 +1342,18 @@ func openErrText(m locales.Messages, err error) string {
 // gatewayCredentials is the gateway's login credentials: its credential's
 // secret, read off the UI thread. The user name is left to the hop (the
 // gateway's account, or the login name a routed gateway composes), so the
-// credential's own user never overrides it.
+// credential's own user never overrides it. A nil c is an agent's
+// connection (MCP), which has nothing typed this run: only the saved
+// secret is read, as mcpCredentials does everywhere on that path.
 func (a *App) gatewayCredentials(c *conn, gw assets.Gateway) (session.Credentials, error) {
-	cr, err := a.credentials(c, assets.Host{ID: gw.ID, Auth: assets.AuthCredential, CredentialID: gw.CredentialID})
+	h := assets.Host{ID: gw.ID, Auth: assets.AuthCredential, CredentialID: gw.CredentialID}
+	var cr session.Credentials
+	var err error
+	if c == nil {
+		cr, err = a.mcpCredentials(h)
+	} else {
+		cr, err = a.credentials(c, h)
+	}
 	if err != nil {
 		return cr, err
 	}
