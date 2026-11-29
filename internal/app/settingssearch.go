@@ -134,6 +134,7 @@ var settingEntries = []settingEntry{
 	{prefAI, locales.Messages.AiProvidersSection, nil},
 	{prefAgents, locales.Messages.ApiSection, nil},
 	{prefAgents, locales.Messages.McpEnable, locales.Messages.McpEnableNote},
+	{prefAgents, locales.Messages.McpBind, locales.Messages.McpBindNote},
 	{prefAgents, locales.Messages.FieldPort, nil},
 	{prefAgents, locales.Messages.ApiAddress, nil},
 	{prefAgents, locales.Messages.McpToken, locales.Messages.McpTokenNote},

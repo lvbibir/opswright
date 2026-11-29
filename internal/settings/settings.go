@@ -229,10 +229,16 @@ type Settings struct {
 	// AIConsentHosts are host IDs whose first-use AI notice the user
 	// already confirmed. Nothing is sent for a host that is not listed.
 	AIConsentHosts []string `json:"aiConsentHosts,omitempty"`
-	// MCPEnabled serves the MCP endpoint on 127.0.0.1:MCPPort, for AI
-	// agents on this computer. Off by default; the UI shows the risks
-	// before turning it on. Its bearer token lives in the keychain.
+	// MCPEnabled serves the MCP endpoint on MCPHost:MCPPort, for AI
+	// agents. Off by default; the UI shows the risks before turning it
+	// on. Its bearer token lives in the keychain.
 	MCPEnabled bool `json:"mcpEnabled,omitempty"`
+	// MCPHost is the address the endpoint listens on: 127.0.0.1 (this
+	// computer only) by default, 0.0.0.0 for every interface, or a
+	// specific local IP the user typed. Anything else falls back to the
+	// default; binding beyond loopback lets any program that can reach
+	// this computer use it too.
+	MCPHost string `json:"mcpHost,omitempty"`
 	// MCPPort is the endpoint's port, 1024 to 65535.
 	MCPPort int `json:"mcpPort,omitempty"`
 	// LocalKeys lets a host that asks for its password first try the SSH
@@ -711,6 +717,10 @@ func (s *Settings) SetRailShown(id string, on bool) {
 // MCPPortDefault is the MCP endpoint's port unless the user picks one.
 const MCPPortDefault = 47320
 
+// MCPHostDefault is the MCP endpoint's listen address unless the user
+// picks one: this computer only.
+const MCPHostDefault = "127.0.0.1"
+
 // UpdateIntervals are the hours between automatic checks for updates the
 // user can choose.
 var UpdateIntervals = []int{1, 2, 6, 12, 24}
@@ -791,7 +801,7 @@ const (
 // Default returns the defaults.
 func Default() Settings {
 	return Settings{Background: DefaultBackground(), Theme: theme.Auto, CloseBehavior: CloseToTray, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
-		AIDefaultAgent: "builtin", AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPPort: MCPPortDefault, LocalKeys: true, LocalBackup: localBackupDefault(), Highlight: Highlight{On: true}}
+		AIDefaultAgent: "builtin", AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPHost: MCPHostDefault, MCPPort: MCPPortDefault, LocalKeys: true, LocalBackup: localBackupDefault(), Highlight: Highlight{On: true}}
 }
 
 // ResolveOSC52Write is the write policy in effect. A host value of allow,
@@ -1033,6 +1043,9 @@ func (s *Settings) normalizeAI(d Settings) {
 	s.AIConsentHosts = cleanList(s.AIConsentHosts)
 	if s.MCPPort < 1024 || s.MCPPort > 65535 {
 		s.MCPPort = d.MCPPort
+	}
+	if s.MCPHost = strings.TrimSpace(s.MCPHost); net.ParseIP(s.MCPHost) == nil {
+		s.MCPHost = d.MCPHost
 	}
 }
 

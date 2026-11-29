@@ -87,7 +87,7 @@ func (s *Session) startBridge() error {
 		return err
 	}
 	token := hex.EncodeToString(b[:])
-	srv, err := mcp.Listen(0, &mcp.Handler{Name: RemoteServer, Version: "1", Instructions: Instructions, Token: token, Tools: s.remoteTools()})
+	srv, err := mcp.Listen("127.0.0.1", 0, &mcp.Handler{Name: RemoteServer, Version: "1", Instructions: Instructions, Token: token, Tools: s.remoteTools()})
 	if err != nil {
 		return err
 	}

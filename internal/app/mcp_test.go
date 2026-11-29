@@ -44,8 +44,8 @@ func TestMCPAsksBeforeTurningOn(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1100, 2600)
 	s := a.Settings()
-	if s.MCPEnabled || s.MCPPort != settings.MCPPortDefault {
-		t.Fatalf("defaults %v %d", s.MCPEnabled, s.MCPPort)
+	if s.MCPEnabled || s.MCPHost != settings.MCPHostDefault || s.MCPPort != settings.MCPPortDefault {
+		t.Fatalf("defaults %v %q %d", s.MCPEnabled, s.MCPHost, s.MCPPort)
 	}
 	s.MCPPort = freePort(t)
 	if err := a.ApplySettings(s); err != nil {
@@ -97,9 +97,9 @@ func TestMCPAsksBeforeTurningOn(t *testing.T) {
 
 func TestMCPBackupKeepsDeviceSwitch(t *testing.T) {
 	cur, in := settings.Default(), settings.Default()
-	in.MCPEnabled, in.MCPPort = true, 50000
-	if out := mergeSettings(cur, in); out.MCPEnabled || out.MCPPort != cur.MCPPort {
-		t.Fatalf("a backup changed MCP: %v %d", out.MCPEnabled, out.MCPPort)
+	in.MCPEnabled, in.MCPHost, in.MCPPort = true, "0.0.0.0", 50000
+	if out := mergeSettings(cur, in); out.MCPEnabled || out.MCPHost != cur.MCPHost || out.MCPPort != cur.MCPPort {
+		t.Fatalf("a backup changed MCP: %v %q %d", out.MCPEnabled, out.MCPHost, out.MCPPort)
 	}
 }
 
@@ -109,6 +109,43 @@ func TestMCPPortNormalize(t *testing.T) {
 		s.Normalize()
 		if s.MCPPort != settings.MCPPortDefault {
 			t.Errorf("port %d kept as %d", p, s.MCPPort)
+		}
+	}
+}
+
+func TestMCPBindChoice(t *testing.T) {
+	for _, tc := range []struct {
+		host string
+		want int
+		ip   string
+	}{
+		{"127.0.0.1", mcpBindLocal, ""},
+		{"0.0.0.0", mcpBindAll, ""},
+		{"192.168.1.10", mcpBindCustom, "192.168.1.10"},
+		{"::1", mcpBindCustom, "::1"},
+	} {
+		if got, ip := mcpBindChoice(tc.host); got != tc.want || ip != tc.ip {
+			t.Errorf("mcpBindChoice(%q) = %d %q, want %d %q", tc.host, got, ip, tc.want, tc.ip)
+		}
+	}
+	if !mcpHostLocal("127.0.0.1") || !mcpHostLocal("::1") || mcpHostLocal("0.0.0.0") || mcpHostLocal("192.168.1.10") {
+		t.Error("mcpHostLocal misclassified an address")
+	}
+}
+
+func TestMCPHostNormalize(t *testing.T) {
+	for _, h := range []string{"", "  ", "not-an-ip", "300.1.2.3", "host.example"} {
+		s := settings.Settings{MCPHost: h}
+		s.Normalize()
+		if s.MCPHost != settings.MCPHostDefault {
+			t.Errorf("host %q kept as %q", h, s.MCPHost)
+		}
+	}
+	for _, h := range []string{"0.0.0.0", "192.168.1.10", "::1"} {
+		s := settings.Settings{MCPHost: h}
+		s.Normalize()
+		if s.MCPHost != h {
+			t.Errorf("host %q became %q", h, s.MCPHost)
 		}
 	}
 }

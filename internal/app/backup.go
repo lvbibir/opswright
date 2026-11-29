@@ -417,8 +417,9 @@ func mergeSettings(cur, in settings.Settings) settings.Settings {
 	out := in
 	out.Background = cur.Background
 	// A backup never turns the MCP endpoint on, nor lets it use the keys
-	// of this computer: that is asked here.
-	out.MCPEnabled, out.MCPPort, out.LocalKeysMCP = cur.MCPEnabled, cur.MCPPort, cur.LocalKeysMCP
+	// of this computer: that is asked here. Nor does it choose the address
+	// it listens on.
+	out.MCPEnabled, out.MCPHost, out.MCPPort, out.LocalKeysMCP = cur.MCPEnabled, cur.MCPHost, cur.MCPPort, cur.LocalKeysMCP
 	// Nor does it choose where this device backs up to, by hand or on a
 	// schedule.
 	out.BackupTargets = slices.Clone(cur.BackupTargets)

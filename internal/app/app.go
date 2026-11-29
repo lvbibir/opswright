@@ -607,13 +607,18 @@ type App struct {
 	// askToasts are the toasts telling of approvals waiting in panes out
 	// of sight, by pane, with the approval each tells of.
 	askToasts map[int]*aiPend
-	// mcp is the agents' server on this computer (open API, MCP and
-	// skill); mcpAsk the
-	// risk notice shown before it is turned on, mcpPort the port as edited
-	mcp     mcpState
-	mcpAsk  *mcpAsk
-	mcpHold focusHold
-	mcpPort float64
+	// mcp is the agents' server (open API, MCP and skill); mcpAsk the
+	// risk notice shown before it is turned on, mcpPort the port as
+	// edited, and mcpBind/mcpHost the listen address as chosen (0 this
+	// computer, 1 every interface, 2 the IP in mcpHost, which
+	// mcpHostFocus says holds the keyboard).
+	mcp          mcpState
+	mcpAsk       *mcpAsk
+	mcpHold      focusHold
+	mcpPort      float64
+	mcpBind      int
+	mcpHost      string
+	mcpHostFocus bool
 	// closing is set while Close saves the layout, so each pane does not.
 	closing bool
 	// restoring is set while a saved layout is opened, so it is not saved
@@ -799,6 +804,7 @@ func (a *App) syncChoices() {
 	a.aiWait = float64(a.settings.AIRequestTimeout)
 	a.aiCalls = maxToolCallsText(a.settings.AIMaxToolCalls)
 	a.mcpPort = float64(a.settings.MCPPort)
+	a.mcpBind, a.mcpHost = mcpBindChoice(a.settings.MCPHost)
 	a.localDir = a.settings.LocalBackup.Dir
 }
 
@@ -888,7 +894,7 @@ func (a *App) ApplySettings(s settings.Settings) error {
 	if uiF, termF, fbF := s.UIFont != old.UIFont, s.TerminalFont != old.TerminalFont, s.TerminalFallbackFont != old.TerminalFallbackFont; uiF || termF || fbF {
 		a.resolveFonts(uiF, termF, fbF)
 	}
-	if s.MCPEnabled != old.MCPEnabled || s.MCPPort != old.MCPPort {
+	if s.MCPEnabled != old.MCPEnabled || s.MCPHost != old.MCPHost || s.MCPPort != old.MCPPort {
 		a.syncMCP()
 	}
 	if s.CheckUpdates != old.CheckUpdates {

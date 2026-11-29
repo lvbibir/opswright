@@ -464,6 +464,16 @@ func (msgs Messages) FieldHost() string {
 	return Catalog.Format(msgs.locale, "fieldHost", nil)
 }
 
+// FieldAddress says "Address"
+// in the language the app shows.
+func FieldAddress() string { return In(i18n.Locale()).FieldAddress() }
+
+// FieldAddress says "Address"
+// in the language of msgs.
+func (msgs Messages) FieldAddress() string {
+	return Catalog.Format(msgs.locale, "fieldAddress", nil)
+}
+
 // FieldPort says "Port"
 // in the language the app shows.
 func FieldPort() string { return In(i18n.Locale()).FieldPort() }
@@ -12292,14 +12302,84 @@ func (msgs Messages) McpEnable() string {
 	return Catalog.Format(msgs.locale, "mcpEnable", nil)
 }
 
-// McpEnableNote says "Serves the open API, MCP and the skill on this computer: agents can list groups and hosts, open SSH connections and r…"
+// McpEnableNote says "Serves the open API, MCP and the skill: agents can list groups and hosts, open SSH connections and run commands."
 // in the language the app shows.
 func McpEnableNote() string { return In(i18n.Locale()).McpEnableNote() }
 
-// McpEnableNote says "Serves the open API, MCP and the skill on this computer: agents can list groups and hosts, open SSH connections and r…"
+// McpEnableNote says "Serves the open API, MCP and the skill: agents can list groups and hosts, open SSH connections and run commands."
 // in the language of msgs.
 func (msgs Messages) McpEnableNote() string {
 	return Catalog.Format(msgs.locale, "mcpEnableNote", nil)
+}
+
+// McpBind says "Listen address"
+// in the language the app shows.
+func McpBind() string { return In(i18n.Locale()).McpBind() }
+
+// McpBind says "Listen address"
+// in the language of msgs.
+func (msgs Messages) McpBind() string {
+	return Catalog.Format(msgs.locale, "mcpBind", nil)
+}
+
+// McpBindNote says "Where agents reach the endpoint: this computer only, every interface on your network, or one address you type."
+// in the language the app shows.
+func McpBindNote() string { return In(i18n.Locale()).McpBindNote() }
+
+// McpBindNote says "Where agents reach the endpoint: this computer only, every interface on your network, or one address you type."
+// in the language of msgs.
+func (msgs Messages) McpBindNote() string {
+	return Catalog.Format(msgs.locale, "mcpBindNote", nil)
+}
+
+// McpBindLocal says "This computer"
+// in the language the app shows.
+func McpBindLocal() string { return In(i18n.Locale()).McpBindLocal() }
+
+// McpBindLocal says "This computer"
+// in the language of msgs.
+func (msgs Messages) McpBindLocal() string {
+	return Catalog.Format(msgs.locale, "mcpBindLocal", nil)
+}
+
+// McpBindAll says "All interfaces"
+// in the language the app shows.
+func McpBindAll() string { return In(i18n.Locale()).McpBindAll() }
+
+// McpBindAll says "All interfaces"
+// in the language of msgs.
+func (msgs Messages) McpBindAll() string {
+	return Catalog.Format(msgs.locale, "mcpBindAll", nil)
+}
+
+// McpBindCustom says "Custom IP"
+// in the language the app shows.
+func McpBindCustom() string { return In(i18n.Locale()).McpBindCustom() }
+
+// McpBindCustom says "Custom IP"
+// in the language of msgs.
+func (msgs Messages) McpBindCustom() string {
+	return Catalog.Format(msgs.locale, "mcpBindCustom", nil)
+}
+
+// McpBindInvalid says "Enter a valid IP address."
+// in the language the app shows.
+func McpBindInvalid() string { return In(i18n.Locale()).McpBindInvalid() }
+
+// McpBindInvalid says "Enter a valid IP address."
+// in the language of msgs.
+func (msgs Messages) McpBindInvalid() string {
+	return Catalog.Format(msgs.locale, "mcpBindInvalid", nil)
+}
+
+// McpBindExposed says "Listening beyond 127.0.0.1: any program that can reach this address may use the token to run commands on your hosts."
+// in the language the app shows.
+func McpBindExposed() string { return In(i18n.Locale()).McpBindExposed() }
+
+// McpBindExposed says "Listening beyond 127.0.0.1: any program that can reach this address may use the token to run commands on your hosts."
+// in the language of msgs.
+func (msgs Messages) McpBindExposed() string {
+	return Catalog.Format(msgs.locale, "mcpBindExposed", nil)
 }
 
 // McpFailed says "Couldn’t start: {detail}"
@@ -12482,11 +12562,11 @@ func (msgs Messages) McpRiskSecrets() string {
 	return Catalog.Format(msgs.locale, "mcpRiskSecrets", nil)
 }
 
-// McpRiskLocal says "The server listens on 127.0.0.1 only. Keep the token secret, make a new one if it leaks, and turn the server off when…"
+// McpRiskLocal says "Keep the token secret, make a new one if it leaks, and turn the server off when you don’t need it. Choosing an addr…"
 // in the language the app shows.
 func McpRiskLocal() string { return In(i18n.Locale()).McpRiskLocal() }
 
-// McpRiskLocal says "The server listens on 127.0.0.1 only. Keep the token secret, make a new one if it leaks, and turn the server off when…"
+// McpRiskLocal says "Keep the token secret, make a new one if it leaks, and turn the server off when you don’t need it. Choosing an addr…"
 // in the language of msgs.
 func (msgs Messages) McpRiskLocal() string {
 	return Catalog.Format(msgs.locale, "mcpRiskLocal", nil)
@@ -12522,11 +12602,11 @@ func (msgs Messages) AgentsPage() string {
 	return Catalog.Format(msgs.locale, "agentsPage", nil)
 }
 
-// AgentsDesc says "Let AI agents on this computer use your hosts through an open API, MCP or a skill."
+// AgentsDesc says "Let AI agents use your hosts through an open API, MCP or a skill."
 // in the language the app shows.
 func AgentsDesc() string { return In(i18n.Locale()).AgentsDesc() }
 
-// AgentsDesc says "Let AI agents on this computer use your hosts through an open API, MCP or a skill."
+// AgentsDesc says "Let AI agents use your hosts through an open API, MCP or a skill."
 // in the language of msgs.
 func (msgs Messages) AgentsDesc() string {
 	return Catalog.Format(msgs.locale, "agentsDesc", nil)

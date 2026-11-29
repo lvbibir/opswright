@@ -92,7 +92,7 @@ const (
 var errMCPNeedsInput = errors.New("this host needs a password or passphrase typed in Opswright; MCP never asks for secrets, so the connection was refused")
 
 // syncMCP starts or stops the endpoint as the settings say, on the
-// settings' port. Restarting drops every agent connection.
+// settings' address and port. Restarting drops every agent connection.
 func (a *App) syncMCP() {
 	a.stopMCP()
 	if !a.unlocked() || !a.settings.MCPEnabled {
@@ -101,10 +101,10 @@ func (a *App) syncMCP() {
 	tok, err := a.mcpToken()
 	if err == nil {
 		h := a.mcpHandler(tok)
-		skill := skillText("http://127.0.0.1:"+strconv.Itoa(a.settings.MCPPort), tok, h.Tools)
+		skill := skillText(mcp.Base(a.settings.MCPHost, a.settings.MCPPort), tok, h.Tools)
 		h.Skill = func() string { return skill }
 		a.mcp.token, a.mcp.skill = tok, skill
-		a.mcp.srv, err = mcp.Listen(a.settings.MCPPort, h)
+		a.mcp.srv, err = mcp.Listen(a.settings.MCPHost, a.settings.MCPPort, h)
 	}
 	a.mcp.err = err
 	if err == nil {

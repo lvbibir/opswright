@@ -248,7 +248,7 @@ func TestMergeSettings(t *testing.T) {
 	cur.SidebarWidth, cur.UIFont, cur.TerminalFont = 260, "Local Font", "Local Mono"
 	cur.FilesDual, cur.FilesSplit, cur.EditorTreeWidth = true, 30, 300
 	cur.SessionLog.Dir = "/here/logs"
-	cur.MCPEnabled, cur.MCPPort = false, 40000
+	cur.MCPEnabled, cur.MCPHost, cur.MCPPort = false, "192.168.1.10", 40000
 	cur.BackupTargets = []settings.BackupTarget{{ID: "here", Name: "NAS", Kind: settings.BackupWebDAV}}
 	cur.LocalBackup = settings.LocalBackup{Enabled: false, Interval: settings.LocalMonthly, Keep: 3, Dir: "/here/bak"}
 	cur.AIProviders = []settings.AIProvider{{ID: "a", Name: "A"}, {ID: "b", Name: "B"}}
@@ -260,7 +260,7 @@ func TestMergeSettings(t *testing.T) {
 	in.SidebarWidth, in.UIFont, in.TerminalFont, in.KeepAliveSeconds = 400, "Other Font", "Other Mono", 99
 	in.FilesDual, in.FilesSplit, in.EditorTreeWidth, in.EditorTreeHidden = false, 70, 500, true
 	in.SessionLog.Dir = "/there/logs"
-	in.MCPEnabled, in.MCPPort = true, 50000
+	in.MCPEnabled, in.MCPHost, in.MCPPort = true, "0.0.0.0", 50000
 	in.BackupTargets = []settings.BackupTarget{{ID: "there", Name: "Other", Kind: settings.BackupS3}}
 	in.LocalBackup = settings.LocalBackup{Enabled: true, Interval: settings.LocalWeekly, Keep: 9, Dir: "/there/bak"}
 	in.AIProviders = []settings.AIProvider{{ID: "b", Name: "B2"}, {ID: "c", Name: "C"}}
@@ -268,8 +268,8 @@ func TestMergeSettings(t *testing.T) {
 
 	out := mergeSettings(cur, in)
 	// What belongs to this device alone stays.
-	if out.MCPEnabled || out.MCPPort != cur.MCPPort {
-		t.Fatalf("a backup changed MCP: %v %d", out.MCPEnabled, out.MCPPort)
+	if out.MCPEnabled || out.MCPHost != cur.MCPHost || out.MCPPort != cur.MCPPort {
+		t.Fatalf("a backup changed MCP: %v %q %d", out.MCPEnabled, out.MCPHost, out.MCPPort)
 	}
 	if out.LocalBackup != cur.LocalBackup {
 		t.Fatalf("a backup changed the scheduled backup: %+v", out.LocalBackup)

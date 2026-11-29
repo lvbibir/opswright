@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -53,6 +54,47 @@ func (a *App) prefAgents(c *ui.Context, m locales.Messages, tok theme.Tokens, s 
 		})
 		if !on {
 			return
+		}
+		g.row(m.McpBind(), m.McpBindNote(), func() {
+			if formSegmented(c.Key("mcpbind"), &a.mcpBind, false, m.McpBindLocal(), m.McpBindAll(), m.McpBindCustom()).Label(m.McpBind()).Changed() {
+				switch a.mcpBind {
+				case mcpBindLocal:
+					s.MCPHost = settings.MCPHostDefault
+					*changed = true
+				case mcpBindAll:
+					s.MCPHost = "0.0.0.0"
+					*changed = true
+				case mcpBindCustom:
+					if net.ParseIP(strings.TrimSpace(a.mcpHost)) != nil {
+						s.MCPHost = strings.TrimSpace(a.mcpHost)
+						*changed = true
+					}
+				}
+			}
+		})
+		if a.mcpBind == mcpBindCustom {
+			g.row(m.FieldAddress(), "", func() {
+				in := formTextInput(c.Key("mcphost"), &a.mcpHost).Label(m.FieldAddress()).Placeholder("192.168.1.10")
+				focused := in.Focused()
+				host := strings.TrimSpace(a.mcpHost)
+				if in.Submitted() || (a.mcpHostFocus && !focused) {
+					if net.ParseIP(host) != nil && host != s.MCPHost {
+						s.MCPHost = host
+						*changed = true
+					}
+				}
+				a.mcpHostFocus = focused
+			})
+			if host := strings.TrimSpace(a.mcpHost); host != "" && net.ParseIP(host) == nil {
+				ui.Row(c).MinHeight(44).Padding(8, 14).Children(func() {
+					ui.Text(c, m.McpBindInvalid()).FontSize(theme.Body).TextColor(tok.Danger)
+				})
+			}
+		}
+		if !mcpHostLocal(s.MCPHost) {
+			ui.Row(c).MinHeight(44).Padding(8, 14).Children(func() {
+				ui.Text(c, m.McpBindExposed()).FontSize(theme.Footnote).TextColor(tok.Warning)
+			})
 		}
 		g.row(m.FieldPort(), "", func() {
 			if ui.NumberInput(c.Key("mcpport"), &a.mcpPort, 1024, 65535, 1).Label(m.FieldPort()).Changed() {
@@ -132,6 +174,32 @@ func (a *App) prefAgents(c *ui.Context, m locales.Messages, tok theme.Tokens, s 
 			})
 		}
 	})
+}
+
+// MCP listen address choices, as the settings page's segmented control.
+const (
+	mcpBindLocal  = iota // this computer only
+	mcpBindAll           // every interface
+	mcpBindCustom        // the local IP in a.mcpHost
+)
+
+// mcpBindChoice reports which choice host is, and the IP the custom
+// choice edits.
+func mcpBindChoice(host string) (int, string) {
+	switch host {
+	case settings.MCPHostDefault:
+		return mcpBindLocal, ""
+	case "0.0.0.0":
+		return mcpBindAll, ""
+	default:
+		return mcpBindCustom, host
+	}
+}
+
+// mcpHostLocal says host serves this computer only.
+func mcpHostLocal(host string) bool {
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // skillSettings is the skill's section: a prompt to install it from the

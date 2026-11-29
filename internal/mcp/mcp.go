@@ -1,10 +1,10 @@
-// Package mcp serves tools to AI agents on this computer only, three ways:
-// the Model Context Protocol's Streamable HTTP transport at Path (JSON
-// only, no event stream and no sessions: initialize, ping, tools/list and
-// tools/call), the same tools as a plain HTTP API under APIPath, and a
-// skill telling an agent how to use that API at SkillPath. Every request
-// needs the bearer token, and a Host or Origin that is not this computer
-// is refused, against DNS rebinding.
+// Package mcp serves tools to AI agents, three ways: the Model Context
+// Protocol's Streamable HTTP transport at Path (JSON only, no event
+// stream and no sessions: initialize, ping, tools/list and tools/call),
+// the same tools as a plain HTTP API under APIPath, and a skill telling
+// an agent how to use that API at SkillPath. Every request needs the
+// bearer token, and a Host that names a domain, or an Origin that is not
+// this computer, is refused, against DNS rebinding.
 package mcp
 
 import (
@@ -86,7 +86,7 @@ const (
 )
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if !loopbackHost(r.Host) || !originOK(r.Header.Get("Origin")) {
+	if !hostOK(r.Host) || !originOK(r.Header.Get("Origin")) {
 		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
@@ -271,17 +271,31 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-// loopbackHost says the Host header names this computer.
+// hostOK says the Host header names an address, not a domain a DNS
+// rebinding attack points here. A literal IP or localhost is accepted
+// wherever the server listens, since whether it is reachable is settled
+// by what it binds, not by this header.
+func hostOK(host string) bool {
+	host = hostOnly(host)
+	return strings.EqualFold(host, "localhost") || net.ParseIP(host) != nil
+}
+
+// loopbackHost says the Host header names this computer only.
 func loopbackHost(host string) bool {
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	host = strings.Trim(host, "[]")
+	host = hostOnly(host)
 	if strings.EqualFold(host, "localhost") {
 		return true
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// hostOnly is a Host header without its port and IPv6 brackets.
+func hostOnly(host string) string {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	return strings.Trim(host, "[]")
 }
 
 // originOK lets a request without an Origin (an agent, not a browser)
@@ -294,25 +308,32 @@ func originOK(origin string) bool {
 	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && loopbackHost(u.Host)
 }
 
-// Server is the endpoint listening on 127.0.0.1.
+// Server is the endpoint.
 type Server struct {
 	ln net.Listener
 	hs *http.Server
+	// host is the address agents use: the bound address, with a wildcard
+	// resolved to a reachable address of this computer.
+	host string
 }
 
 // ErrBadPort reports a port outside 1–65535.
 var ErrBadPort = errors.New("mcp: port must be 1 to 65535")
 
-// Listen serves h on 127.0.0.1:port (0 picks one).
-func Listen(port int, h http.Handler) (*Server, error) {
+// Listen serves h on host:port (0 picks one). An empty host binds this
+// computer only; 0.0.0.0 binds every interface.
+func Listen(host string, port int, h http.Handler) (*Server, error) {
 	if port < 0 || port > 65535 {
 		return nil, ErrBadPort
 	}
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+	if host = strings.TrimSpace(host); host == "" {
+		host = "127.0.0.1"
+	}
+	ln, err := net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(port)))
 	if err != nil {
 		return nil, err
 	}
-	s := &Server{ln: ln, hs: &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 64 << 10}}
+	s := &Server{ln: ln, host: advertised(host), hs: &http.Server{Handler: h, ReadHeaderTimeout: 10 * time.Second, MaxHeaderBytes: 64 << 10}}
 	go s.hs.Serve(ln)
 	return s, nil
 }
@@ -320,8 +341,36 @@ func Listen(port int, h http.Handler) (*Server, error) {
 // Port is the port it listens on.
 func (s *Server) Port() int { return s.ln.Addr().(*net.TCPAddr).Port }
 
+// Base is the address host:port is served on, without a path.
+func Base(host string, port int) string {
+	return "http://" + net.JoinHostPort(advertised(host), strconv.Itoa(port))
+}
+
 // Base is the server's address, without a path.
-func (s *Server) Base() string { return "http://127.0.0.1:" + strconv.Itoa(s.Port()) }
+func (s *Server) Base() string { return "http://" + net.JoinHostPort(s.host, strconv.Itoa(s.Port())) }
+
+// advertised is host as an agent should reach it: a wildcard bind is
+// reported as a reachable address of this computer, since 0.0.0.0 itself
+// is not one another device can use.
+func advertised(host string) string {
+	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
+		return lanHost()
+	}
+	return host
+}
+
+// lanHost is an address of this computer another device can reach: the
+// one its default route leaves by, else loopback.
+func lanHost() string {
+	// A UDP dial sends nothing, it only asks the routing table.
+	if c, err := net.Dial("udp4", "192.0.2.1:9"); err == nil {
+		defer c.Close()
+		if a, ok := c.LocalAddr().(*net.UDPAddr); ok && a.IP != nil && !a.IP.IsUnspecified() {
+			return a.IP.String()
+		}
+	}
+	return "127.0.0.1"
+}
 
 // URL is the MCP endpoint's address.
 func (s *Server) URL() string { return s.Base() + Path }

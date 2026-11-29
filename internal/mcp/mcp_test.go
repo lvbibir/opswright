@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -184,7 +185,7 @@ func TestAPIAndSkill(t *testing.T) {
 }
 
 func TestListenLoopbackOnly(t *testing.T) {
-	s, err := Listen(0, testHandler())
+	s, err := Listen("127.0.0.1", 0, testHandler())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +205,54 @@ func TestListenLoopbackOnly(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || !strings.Contains(string(b), `"result"`) {
 		t.Fatalf("%d %s", resp.StatusCode, b)
 	}
-	if _, err := Listen(70000, testHandler()); !errors.Is(err, ErrBadPort) {
+	if _, err := Listen("127.0.0.1", 70000, testHandler()); !errors.Is(err, ErrBadPort) {
 		t.Fatalf("bad port %v", err)
+	}
+	// An empty host means this computer only.
+	es, err := Listen("", 0, testHandler())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer es.Close()
+	if !strings.HasPrefix(es.URL(), "http://127.0.0.1:") {
+		t.Fatalf("empty host url %q", es.URL())
+	}
+}
+
+func TestAdvertisedHost(t *testing.T) {
+	for _, tc := range []struct{ in, want string }{
+		{"127.0.0.1", "127.0.0.1"},
+		{"192.168.1.10", "192.168.1.10"},
+	} {
+		if got := advertised(tc.in); got != tc.want {
+			t.Errorf("advertised(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+	// A wildcard bind is reported as a reachable address, never 0.0.0.0.
+	for _, in := range []string{"0.0.0.0", "::"} {
+		if got := advertised(in); got == in || net.ParseIP(got) == nil {
+			t.Errorf("advertised(%q) = %q, want a reachable address", in, got)
+		}
+	}
+}
+
+// TestHostOK keeps the rebinding guard while allowing a literal address
+// wherever the server is bound.
+func TestHostOK(t *testing.T) {
+	for _, tc := range []struct {
+		host string
+		want bool
+	}{
+		{"127.0.0.1:4000", true},
+		{"localhost:4000", true},
+		{"[::1]:4000", true},
+		{"192.168.1.10:4000", true},
+		{"[fe80::1]:4000", true},
+		{"evil.example:4000", false},
+		{"evil.example", false},
+	} {
+		if got := hostOK(tc.host); got != tc.want {
+			t.Errorf("hostOK(%q) = %v, want %v", tc.host, got, tc.want)
+		}
 	}
 }
