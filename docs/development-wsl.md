@@ -91,7 +91,65 @@ rm -rf "$D"
 - 产物一律写到仓库外; **验证结束必须 `rm -rf` 掉**, 不在工作区、`/mnt/c` 用户目录留下
   任何临时文件 (测试二进制、生成目录等).
 - 交叉编译的测试二进制只覆盖逻辑; Windows 专属运行时行为 (ConPTY 本地终端、托盘、WSL
-  发行版探测等) 仍要在 Windows 上跑真正的 exe 实测, 见"注意事项"里的"测试的边界".
+  发行版探测等) 仍要在 Windows 上跑真正的 exe 实测, 见"注意事项"里的"测试的边界"与
+  "在 Windows 上实测正在运行的便携版".
+
+## 在 Windows 上实测正在运行的便携版
+
+托盘、ConPTY 本地终端、WSL 发行版探测这类只有 Windows 能确认的行为, 以及经真实主机 /
+堡垒机的端到端流程, 都要跑真正的 exe. 本机的 Opswright 是常驻的便携版:
+
+| 项 | 值 |
+| --- | --- |
+| 位置 | `D:\software\1-portable\Opswright` (数据在其下的 `opswright_data`, 备份在 `opswright_bak`) |
+| 单实例 | `mygo.App.RequestSingleInstanceLock`: 不能再起第二个实例, 新启动只会唤起已在运行的那个 |
+
+**关键: 要换掉测试对象, 只能先退出正在运行的实例.** 不能并行起第二个实例做对比, 也不用
+`OPSWRIGHT_DATA_DIR` 另起一份数据来绕开. 退出会断开当前全部终端会话与 AI/MCP 会话, 动手前
+先确认无人正在用.
+
+```sh
+# 0. 先确认正在运行的 exe 是哪一个 (未必是刚构建的那个目录)
+/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
+  -Command "Get-Process Opswright | Select-Object -ExpandProperty Path"
+
+# 1. 出 Windows 版
+go tool mygo build -platform windows/amd64 -o /mnt/c/Users/lvbibir/Desktop
+
+# 2. 优雅退出正在运行的实例 (taskkill 不带 /F 即 WM_CLOSE)
+/mnt/c/Windows/System32/taskkill.exe /IM Opswright.exe
+sleep 4
+/mnt/c/Windows/System32/tasklist.exe | grep -i opswright || echo "已退出"
+
+# 3. 替换 exe (运行中文件被占用, 必须先退出)
+cp -f /mnt/c/Users/lvbibir/Desktop/windows-amd64/Opswright.exe \
+      /mnt/d/software/1-portable/Opswright/Opswright.exe
+
+# 4. 重启; Start-Process 指定工作目录, 便携版据 exe 同目录的 opswright_data 定位数据
+/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
+  -Command "Start-Process -FilePath 'D:\software\1-portable\Opswright\Opswright.exe' -WorkingDirectory 'D:\software\1-portable\Opswright'"
+```
+
+**从 WSL 驱动端到端验证.** 应用开启 MCP/Skill 后, 用 curl 打它的本地 API 就能驱动真实主机,
+不必手点界面 (令牌与用法见 opswright skill). 重启后本机凭据缓存会静默解锁, 端点几秒内就绪;
+轮询到 200 再测:
+
+```sh
+B=<MCP 令牌>; API=http://<监听地址>:<端口>/api/v1
+until [ "$(curl -sS -m 5 -o /dev/null -w '%{http_code}' -X POST $API/list_hosts \
+          -H "Authorization: Bearer $B" -H "Content-Type: application/json" -d '{}')" = 200 ]; do sleep 3; done
+curl -sS -X POST $API/connect     -H "Authorization: Bearer $B" -H "Content-Type: application/json" -d '{"host_id":"<id>"}'
+curl -sS -X POST $API/run_command -H "Authorization: Bearer $B" -H "Content-Type: application/json" -d '{"session_id":"s1","command":"uptime"}'
+curl -sS -X POST $API/disconnect  -H "Authorization: Bearer $B" -H "Content-Type: application/json" -d '{"session_id":"s1"}'
+```
+
+要点:
+
+- **单实例锁**决定了测试循环是"退出 → 换 exe → 重启", 而不是并跑两个实例.
+- 不能用 `OPSWRIGHT_DATA_DIR` 指向另一份数据来隔离测试: 单实例锁与数据目录无关, 仍会撞上
+  正在运行的实例.
+- 换 exe 直接覆盖, 不做备份: 旧版本可由 git 重建.
+- 不要拿 Linux 构建验证 Windows 行为 (同"注意事项"的"测试的边界").
 
 ## 注意事项
 
