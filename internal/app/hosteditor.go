@@ -59,7 +59,8 @@ type hostForm struct {
 	// terminalSu runs the host's terminals as root with su -
 	// (Host.TerminalSu), suPrompt the prompt they wait for
 	// (Host.TerminalSuPrompt), suPass the password typed then, kept in
-	// the encrypted store; suPassOrig is set when one is saved.
+	// the encrypted store; suPassOrig is set when one is saved. The same
+	// password lets AI agents elevate, so it is never a per-agent switch.
 	terminalSu bool
 	suPrompt   string
 	suPass     string
@@ -622,7 +623,8 @@ func startupChanges(f *hostForm, h assets.Host) []keychain.Change {
 
 // suChanges are what saving h does to the password its terminals type to
 // su: write the one typed, delete the saved one when the elevation is
-// turned off. A blank field keeps the saved one.
+// turned off. A blank field keeps the saved one. The same password lets
+// AI agents elevate, so it lives and dies with the host's own elevation.
 func suChanges(f *hostForm, h assets.Host) []keychain.Change {
 	key := keychain.HostElevate(h.ID)
 	switch {
@@ -670,9 +672,11 @@ func fileProtocolField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *h
 }
 
 // terminalSuField is whether the host's terminals run su - as their shell
-// starts, with the prompt they wait for and the password they type when
-// it appears. The password is write-only: a saved one shows as a
-// placeholder and is kept unless it is replaced.
+// starts, with the prompt they wait for and the password they type when it
+// appears. The same password lets AI agents elevate, so there is no
+// separate switch: the built-in assistant asks before it uses root, an
+// agent over MCP or the skill does not. The password is write-only: a
+// saved one shows as a placeholder and is kept unless it is replaced.
 func (a *App) terminalSuField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
 	ui.Field(c, m.TerminalSu(), func() {
 		ui.Column(c).Gap(6).FillWidth().Children(func() {
@@ -689,6 +693,7 @@ func (a *App) terminalSuField(c *ui.Context, m locales.Messages, tok theme.Token
 			}
 			formTextInput(c.Key("f:supass"), &f.suPass).Password().Placeholder(ph).Label(m.TerminalSuPassword())
 			ui.Text(c, m.TerminalSuPasswordHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			ui.Text(c, m.TerminalSuAgentsHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 			if a.unlocked() && f.suPass == "" && !f.suPassOrig {
 				ui.Text(c, m.TerminalSuNeedsPassword()).FontSize(theme.Caption).TextColor(tok.Warning)
 			}

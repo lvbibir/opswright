@@ -325,7 +325,7 @@ func (a *App) mcpSheet(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 			ui.Text(c, m.McpRiskIntro()).FontSize(theme.Body).FillWidth()
 			ui.Column(c).Gap(10).FillWidth().Padding(12, 14).Radius(theme.RadiusControl).
 				Background(tok.Danger.Alpha(0.12)).Border(1, tok.Danger.Alpha(0.22)).Children(func() {
-				for _, risk := range []string{m.McpRiskCommands(), m.McpRiskNoAsk(), m.McpRiskInjection(), m.McpRiskSkill(), m.McpRiskSecrets(), m.McpRiskLocal()} {
+				for _, risk := range []string{m.McpRiskCommands(), m.McpRiskNoAsk(), m.McpRiskElevate(), m.McpRiskInjection(), m.McpRiskSkill(), m.McpRiskSecrets(), m.McpRiskLocal()} {
 					ui.Row(c).Gap(theme.Space(2)).FillWidth().Children(func() {
 						ui.Icon(c, icons.Warning.SVG).Size(14, 14).Shrink(0).TextColor(tok.Danger).Margin(2, 0, 0, 0)
 						ui.Text(c, risk).FontSize(theme.Footnote).Grow(1).Shrink(1)

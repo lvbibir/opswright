@@ -10152,6 +10152,16 @@ func (msgs Messages) TerminalSuPasswordHint() string {
 	return Catalog.Format(msgs.locale, "terminalSuPasswordHint", nil)
 }
 
+// TerminalSuAgentsHint says "AI agents reuse this password to run as root: the built-in assistant asks you before it does, while an agent over MCP…"
+// in the language the app shows.
+func TerminalSuAgentsHint() string { return In(i18n.Locale()).TerminalSuAgentsHint() }
+
+// TerminalSuAgentsHint says "AI agents reuse this password to run as root: the built-in assistant asks you before it does, while an agent over MCP…"
+// in the language of msgs.
+func (msgs Messages) TerminalSuAgentsHint() string {
+	return Catalog.Format(msgs.locale, "terminalSuAgentsHint", nil)
+}
+
 // TerminalSuHint says "su - is typed as each terminal's shell starts, before the cd to the terminal folder and the startup commands: all of …"
 // in the language the app shows.
 func TerminalSuHint() string { return In(i18n.Locale()).TerminalSuHint() }
@@ -12540,6 +12550,16 @@ func McpRiskNoAsk() string { return In(i18n.Locale()).McpRiskNoAsk() }
 // in the language of msgs.
 func (msgs Messages) McpRiskNoAsk() string {
 	return Catalog.Format(msgs.locale, "mcpRiskNoAsk", nil)
+}
+
+// McpRiskElevate says "A host with a su password saved lets an agent run commands as root, which can do anything on the server, including re…"
+// in the language the app shows.
+func McpRiskElevate() string { return In(i18n.Locale()).McpRiskElevate() }
+
+// McpRiskElevate says "A host with a su password saved lets an agent run commands as root, which can do anything on the server, including re…"
+// in the language of msgs.
+func (msgs Messages) McpRiskElevate() string {
+	return Catalog.Format(msgs.locale, "mcpRiskElevate", nil)
 }
 
 // McpRiskInjection says "An agent can be steered by prompt injection in web pages, files or command output into running commands you never ask…"
