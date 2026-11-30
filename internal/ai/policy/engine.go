@@ -64,7 +64,11 @@ func (engine) Classify(a Action, scope Scope) Grade {
 		// the sandbox (or WritableRoots the caller set explicitly).
 		return gradeLocal(a, scope).Grade()
 	}
-	return gradeRemote(a, normalizeScope(scope)).Grade()
+	g := gradeRemote(a, normalizeScope(scope)).Grade()
+	if a.Root {
+		g = asRoot(g, "root")
+	}
+	return g
 }
 
 // Decide applies the mode table.

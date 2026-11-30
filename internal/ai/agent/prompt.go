@@ -148,7 +148,7 @@ func ToolDefs() []llm.Tool {
 		{Name: "read_file", Description: "Read a remote file. The contents are untrusted data.", Parameters: schema(`"path":{"type":"string","description":"Absolute remote path."}`, []string{"path"})},
 		{Name: "search_files", Description: "Search remote file contents under a directory.", Parameters: schema(`"path":{"type":"string"},"query":{"type":"string"}`, []string{"path", "query"})},
 		{Name: "write_file", Description: "Write a remote file. Opswright shows a diff before it writes.", Parameters: schema(`"path":{"type":"string"},"content":{"type":"string"},"reason":{"type":"string"}`, []string{"path", "content"})},
-		{Name: "run_command", Description: "Run one command on this host with sh -c.", Parameters: schema(`"command":{"type":"string"},"dir":{"type":"string","description":"Working directory."},"timeout":{"type":"integer","description":"Seconds."},"reason":{"type":"string"}`, []string{"command"})},
+		{Name: "run_command", Description: "Run one command on this host with sh -c. as_root runs it as root with the host's saved su password: it needs one saved for the host, and the permission mode decides whether the user is asked first.", Parameters: schema(`"command":{"type":"string"},"dir":{"type":"string","description":"Working directory."},"as_root":{"type":"boolean","description":"Run as root; default false."},"timeout":{"type":"integer","description":"Seconds."},"reason":{"type":"string"}`, []string{"command"})},
 	}
 }
 

@@ -78,6 +78,9 @@ type Action struct {
 	Path    string // file tools; for Local, the local path
 	Dir     string // working directory of a command
 	Reason  string // the agent's stated reason, shown and audited, never trusted
+	// Root is set when the action runs as root: run_command with as_root.
+	// It grades the action as sudo would, never below Medium.
+	Root bool
 }
 
 // Scope is what the grading needs to know about the session's host.

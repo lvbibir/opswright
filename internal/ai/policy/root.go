@@ -17,13 +17,19 @@ func (r rootEngine) Classify(a Action, scope Scope) Grade {
 	if a.Where != Remote || !strings.EqualFold(strings.TrimSpace(a.Tool), "terminal_send") || r.root == nil || !r.root() {
 		return r.engine.Classify(a, scope)
 	}
-	g := gradeRemote(a, normalizeScope(scope))
-	if Rank(g.risk) < Rank(RiskMedium) {
-		g.risk = RiskMedium
-		if g.cat == "read" || g.cat == "" {
-			g.cat = "permission"
+	return asRoot(gradeRemote(a, normalizeScope(scope)).Grade(), "root terminal")
+}
+
+// asRoot raises g for an action that runs as root, as sudo would make it,
+// never below Medium, with a "permission" category for what was only
+// read. why names where the root came from, for the timeline and audit.
+func asRoot(g Grade, why string) Grade {
+	if Rank(g.Risk) < Rank(RiskMedium) {
+		g.Risk = RiskMedium
+		if g.Category == "read" || g.Category == "" {
+			g.Category = "permission"
 		}
-		g.why = strings.TrimSuffix("root terminal: "+g.why, ": ")
+		g.Why = strings.TrimSuffix(why+": "+g.Why, ": ")
 	}
-	return g.Grade()
+	return g
 }

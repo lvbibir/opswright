@@ -187,6 +187,7 @@ type line struct {
 	Verdict      string           `json:"verdict"`
 	Decider      string           `json:"decider"`
 	ReviewReason string           `json:"review_reason"`
+	AsRoot       bool             `json:"as_root,omitempty"`
 	ExitCode     *int             `json:"exit_code"`
 	DurationMS   int64            `json:"duration_ms"`
 	OutputBytes  int64            `json:"output_bytes"`
@@ -209,6 +210,7 @@ func toLine(r policy.AuditRecord) line {
 		Verdict:      r.Verdict,
 		Decider:      r.Decider,
 		ReviewReason: r.ReviewReason,
+		AsRoot:       r.AsRoot,
 		ExitCode:     r.ExitCode,
 		DurationMS:   r.DurationMS,
 		OutputBytes:  r.OutputBytes,
@@ -293,6 +295,7 @@ func parseLine(raw []byte) (policy.AuditRecord, bool) {
 		Verdict:      ln.Verdict,
 		Decider:      ln.Decider,
 		ReviewReason: ln.ReviewReason,
+		AsRoot:       ln.AsRoot,
 		ExitCode:     ln.ExitCode,
 		DurationMS:   ln.DurationMS,
 		OutputBytes:  ln.OutputBytes,

@@ -370,6 +370,7 @@ func (g *gate) build(v Verdict, a Action, diff string) AuditRecord {
 		Verdict:      verdict,
 		Decider:      decider,
 		ReviewReason: Redact(v.ReviewReason),
+		AsRoot:       a.Root,
 	}
 }
 

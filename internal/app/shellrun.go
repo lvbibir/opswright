@@ -81,6 +81,28 @@ func (a *App) dialShellRunner(ctx context.Context, h assets.Host, c *conn) (comm
 	return shellCommandRunner{r}, func() { r.Close(); release() }, nil
 }
 
+// dialRootRunner dials a connection of its own for h and opens a shell
+// runner on it that runs as root, with h's saved su password. It is
+// dialShellRunner's root twin, under a pool key of its own, so a rooted
+// shell is never the one an unprivileged command uses. release closes the
+// shell and lets the connection go.
+func (a *App) dialRootRunner(ctx context.Context, h assets.Host, c *conn) (commandRunner, func(), error) {
+	cfg := a.hostConfig(h, c, func(ctx context.Context) (session.Credentials, error) {
+		return a.credentials(c, h)
+	})
+	cfg.Key = a.poolKey(h) + "|root"
+	client, release, err := a.pool.Acquire(ctx, cfg.Key, cfg)
+	if err != nil {
+		return nil, nil, err
+	}
+	run, rel, err := a.openRootShell(ctx, client, h)
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	return run, func() { rel(); release() }, nil
+}
+
 // A runner's shell needs a size for its pty; it draws no terminal, so any
 // reasonable one does.
 const (

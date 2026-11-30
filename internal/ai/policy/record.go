@@ -28,9 +28,12 @@ type AuditRecord struct {
 	Verdict      string    `json:"verdict"`
 	Decider      string    `json:"decider"`
 	ReviewReason string    `json:"review_reason"`
-	ExitCode     *int      `json:"exit_code"`
-	DurationMS   int64     `json:"duration_ms"`
-	OutputBytes  int64     `json:"output_bytes"`
+	// AsRoot is set when the command ran as root: run_command with as_root,
+	// set by its caller (Action.Root).
+	AsRoot      bool  `json:"as_root,omitempty"`
+	ExitCode    *int  `json:"exit_code"`
+	DurationMS  int64 `json:"duration_ms"`
+	OutputBytes int64 `json:"output_bytes"`
 }
 
 // DiffLines counts added and removed lines in a unified diff.

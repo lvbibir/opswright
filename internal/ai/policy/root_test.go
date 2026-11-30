@@ -29,3 +29,19 @@ func TestRootEngine(t *testing.T) {
 		t.Fatalf("back to the login user: %+v", g)
 	}
 }
+
+// TestRunCommandAsRoot: run_command with as_root is graded as sudo would
+// make it, never below Medium, like a line typed while root.
+func TestRunCommandAsRoot(t *testing.T) {
+	eng := NewEngine()
+	scope := Scope{Home: "/home/ops"}
+	if g := eng.Classify(Action{Where: Remote, Tool: "run_command", Command: "ls /root", Root: true}, scope); g.Risk != RiskMedium || g.Category != "permission" {
+		t.Fatalf("an as_root read: %+v", g)
+	}
+	if g := eng.Classify(Action{Where: Remote, Tool: "run_command", Command: "rm -rf /", Root: true}, scope); g.Risk != RiskCritical {
+		t.Fatalf("an as_root delete: %+v", g)
+	}
+	if g := eng.Classify(Action{Where: Remote, Tool: "run_command", Command: "ls /root"}, scope); g.Risk != RiskReadOnly {
+		t.Fatalf("a plain read was raised: %+v", g)
+	}
+}

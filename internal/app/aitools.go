@@ -21,17 +21,22 @@ import (
 // snap runs on the UI thread before the turn goroutine starts. That
 // goroutine is the only one that dials, runs commands, and closes.
 type hostTools struct {
-	a         *App
-	c         *conn
-	host      assets.Host
-	run       commandRunner
-	files     *remote.Files
-	sftp      *sftpsvc.Client
-	release   func()
-	vers      map[string]sftpsvc.Version
-	wantBegin bool
-	counted   bool
-	nbytes    int64
+	a    *App
+	c    *conn
+	host assets.Host
+	run  commandRunner
+	// root is a shell runner that runs as root, dialed on the first
+	// as_root command, where the host has a su password (keychain.HostElevate);
+	// rootRelease lets it go.
+	root        commandRunner
+	rootRelease func()
+	files       *remote.Files
+	sftp        *sftpsvc.Client
+	release     func()
+	vers        map[string]sftpsvc.Version
+	wantBegin   bool
+	counted     bool
+	nbytes      int64
 }
 
 func newHostTools(a *App, c *conn) *hostTools {
@@ -58,6 +63,10 @@ func (h *hostTools) end() {
 		h.sftp.Close()
 		h.sftp = nil
 	}
+	if h.rootRelease != nil {
+		h.rootRelease()
+		h.root, h.rootRelease = nil, nil
+	}
 	if h.release != nil {
 		h.release()
 		h.release = nil
@@ -65,6 +74,21 @@ func (h *hostTools) end() {
 	h.run = nil
 	h.vers = map[string]sftpsvc.Version{}
 	h.wantBegin = false
+}
+
+// rootRunner is the shell runner that runs this host's commands as root,
+// dialed on the first as_root command and kept for the turn. Only the
+// turn's goroutine calls it, as it does connect.
+func (h *hostTools) rootRunner(ctx context.Context) (commandRunner, error) {
+	if h.root != nil {
+		return h.root, nil
+	}
+	run, release, err := h.a.dialRootRunner(ctx, h.host, h.c)
+	if err != nil {
+		return nil, err
+	}
+	h.root, h.rootRelease = run, release
+	return run, nil
 }
 
 func (h *hostTools) connect(ctx context.Context) error {
@@ -162,6 +186,7 @@ type toolArgs struct {
 	Command string `json:"command"`
 	Timeout int64  `json:"timeout"`
 	Dir     string `json:"dir"`
+	AsRoot  bool   `json:"as_root"`
 	Path    string `json:"path"`
 	Content string `json:"content"`
 	Query   string `json:"query"`
@@ -209,7 +234,7 @@ func (h *hostTools) Call(ctx context.Context, name string, raw json.RawMessage) 
 	case "write_file":
 		return h.write(ctx, args.Path, args.Content)
 	default:
-		return h.commandTimeout(ctx, args.Command, args.Dir, args.Timeout)
+		return h.commandTimeout(ctx, args.Command, args.Dir, args.Timeout, args.AsRoot)
 	}
 }
 
@@ -300,21 +325,32 @@ func (h *hostTools) write(ctx context.Context, p, content string) (string, int, 
 }
 
 func (h *hostTools) command(ctx context.Context, cmd, dir string) (string, int, error) {
-	return h.commandTimeout(ctx, cmd, dir, 0)
+	return h.commandTimeout(ctx, cmd, dir, 0, false)
 }
 
-func (h *hostTools) commandTimeout(ctx context.Context, cmd, dir string, seconds int64) (string, int, error) {
+func (h *hostTools) commandTimeout(ctx context.Context, cmd, dir string, seconds int64, asRoot bool) (string, int, error) {
 	timeout := remote.DefaultCommandTimeout
 	if seconds != 0 {
 		seconds = max(5, min(1800, seconds))
 		timeout = time.Duration(seconds) * time.Second
+	}
+	run := h.run
+	if asRoot {
+		if err := h.a.agentElevate(h.host); err != nil {
+			return err.Error(), 1, nil
+		}
+		root, err := h.rootRunner(ctx)
+		if err != nil {
+			return toolErr(ctx, err)
+		}
+		run = root
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	output := &commandOutput{remaining: (1 << 20) - 4096, cancel: cancel}
 	cwOut := &remote.CountingWriter{W: output}
 	cwErr := &remote.CountingWriter{W: output}
-	code, err := h.run.RunWithTimeout(runCtx, cmd, dir, cwOut, cwErr, timeout)
+	code, err := run.RunWithTimeout(runCtx, cmd, dir, cwOut, cwErr, timeout)
 	h.nbytes = cwOut.Bytes() + cwErr.Bytes()
 	h.counted = true
 	text, limited := output.result()

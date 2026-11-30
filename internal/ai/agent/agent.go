@@ -624,6 +624,7 @@ func actionFor(name string, m map[string]any) policy.Action {
 	case "run_command":
 		a.Command = asString(m["command"])
 		a.Dir = asString(m["dir"])
+		a.Root = asBool(m["as_root"])
 	case "terminal_send":
 		a.Command = asString(m["command"])
 	case "terminal_key":
@@ -637,6 +638,11 @@ func actionFor(name string, m map[string]any) policy.Action {
 func asString(v any) string {
 	s, _ := v.(string)
 	return s
+}
+
+func asBool(v any) bool {
+	b, _ := v.(bool)
+	return b
 }
 
 func verdictCode(v policy.Verdict) string {
