@@ -55,8 +55,16 @@ type mcpSession struct {
 	// execOK is whether commands run over the exec channel. It is false
 	// for a gateway that routes and refuses it (a bastion that serves
 	// only a shell), whose commands go over shell instead.
-	execOK  bool
+	execOK bool
+	// elevate is the session's elevation ("off", "auto" or "on"), as
+	// connect set it. "on" runs every command as root; "auto" runs as
+	// the login user and retries as root when a command is denied; "off"
+	// never elevates.
+	elevate string
 	shell   *mcpShell
+	// root is the session's shell made root, opened on the first command
+	// that asks for root (as_root, or an "on"/"auto" session).
+	root    *mcpShell
 	release func()
 	since   time.Time
 	life    *mcpSessionLife
@@ -90,6 +98,9 @@ func (s *mcpSession) close(done func()) {
 		// runs.Wait orders the first command's shell dial before this read.
 		if s.shell != nil && s.shell.release != nil {
 			s.shell.release()
+		}
+		if s.root != nil && s.root.release != nil {
+			s.root.release()
 		}
 		s.release()
 	}()
@@ -252,7 +263,7 @@ func (a *App) mcpSession(id string) (*mcpSession, error) {
 	return nil, fmt.Errorf("no session %q; call connect first", id)
 }
 
-const mcpInstructions = "Opswright holds the user's saved SSH hosts. Call list_groups or list_hosts to find a host, connect with its id to get a session_id, then run_command on that session and disconnect when done. Passwords, keys and passphrases are never revealed; a host that needs one typed is refused. Every command runs on a real server: prefer read-only commands and ask the user before anything destructive."
+const mcpInstructions = "Opswright holds the user's saved SSH hosts. Call list_groups or list_hosts to find a host, connect with its id to get a session_id, then run_command on that session and disconnect when done. Passwords, keys and passphrases are never revealed; a host that needs one typed is refused. Every command runs on a real server: prefer read-only commands and ask the user before anything destructive. A host whose list_hosts elevate is true may run as root: connect with elevate \"on\" or \"auto\", or run_command with as_root, but only when the task really needs root, and ask the user first."
 
 func schema(props string, required ...string) json.RawMessage {
 	req, _ := json.Marshal(required)
@@ -291,14 +302,15 @@ func (a *App) mcpHandler(token string) *mcp.Handler {
 			},
 			{
 				Name:        "list_hosts",
-				Description: "List saved SSH hosts: id, name, group, address and port. Give group to list one group only (an empty string lists the ungrouped hosts).",
+				Description: "List saved SSH hosts: id, name, group, address and port, and whether the host lets agents run as root (elevate). Give group to list one group only (an empty string lists the ungrouped hosts).",
 				Schema:      schema(`"group":{"type":"string","description":"Only hosts in this group"}`),
 				Call:        a.mcpHosts,
 			},
 			{
 				Name:        "connect",
-				Description: "Open an SSH connection to a saved host with the credentials saved in Opswright, which are never revealed. Returns a session_id for run_command. Fails if the host needs a password or passphrase typed, or its host key is not trusted yet.",
-				Schema:      schema(`"host_id":{"type":"string","description":"The id from list_hosts"}`, "host_id"),
+				Description: "Open an SSH connection to a saved host with the credentials saved in Opswright, which are never revealed. Returns a session_id for run_command. Fails if the host needs a password or passphrase typed, or its host key is not trusted yet. elevate \"on\" runs every command as root, \"auto\" retries a command as root when it is denied, and \"off\" (the default) never elevates; elevation needs a su password saved for the host (list_hosts reports that as elevate).",
+				Schema: schema(`"host_id":{"type":"string","description":"The id from list_hosts"},`+
+					`"elevate":{"type":"string","enum":["off","auto","on"],"description":"Whether commands may run as root; default off"}`, "host_id"),
 				Call: func(ctx context.Context, raw json.RawMessage) (string, error) {
 					request := ctx
 					ctx, cancel := context.WithCancel(life)
@@ -316,10 +328,11 @@ func (a *App) mcpHandler(token string) *mcp.Handler {
 			},
 			{
 				Name:        "run_command",
-				Description: "Run a shell command (sh -c) on a connected host and return its exit_code and combined output (at most 1 MiB). The command is stopped when it times out or the request is cancelled.",
+				Description: "Run a shell command (sh -c) on a connected host and return its exit_code, combined output (at most 1 MiB) and whether it ran as root. The command is stopped when it times out or the request is cancelled. as_root runs one command as root; it works only when the host lets agents elevate.",
 				Schema: schema(`"session_id":{"type":"string"},`+
 					`"command":{"type":"string","description":"The shell command"},`+
 					`"cwd":{"type":"string","description":"Remote working directory; empty keeps the login directory"},`+
+					`"as_root":{"type":"boolean","description":"Run this command as root; default false"},`+
 					`"timeout_seconds":{"type":"integer","minimum":5,"maximum":1800,"description":"Default 60"}`, "session_id", "command"),
 				Call: func(ctx context.Context, raw json.RawMessage) (string, error) { return a.mcpRun(ctx, raw, aud) },
 			},
@@ -353,9 +366,14 @@ type mcpHostInfo struct {
 	// Protocol is "ssh", "telnet" or "serial": agents connect to SSH
 	// hosts only.
 	Protocol string `json:"protocol"`
+	// Elevate is whether agents may run as root on this host: a su
+	// password is saved for it (Host.TerminalSu, keychain.HostElevate).
+	// connect with elevate "on" or "auto", or run_command with as_root,
+	// works only where it is true.
+	Elevate bool `json:"elevate"`
 }
 
-func mcpHostOf(h assets.Host) mcpHostInfo {
+func (a *App) mcpHostOf(h assets.Host) mcpHostInfo {
 	port := h.Port
 	if port == 0 {
 		port = h.Protocol.DefaultPort()
@@ -364,7 +382,7 @@ func mcpHostOf(h assets.Host) mcpHostInfo {
 	if h.SSH() {
 		proto = "ssh"
 	}
-	return mcpHostInfo{ID: h.ID, Name: h.Label(), Group: h.Group, Address: h.Address, Port: port, Protocol: proto}
+	return mcpHostInfo{ID: h.ID, Name: h.Label(), Group: h.Group, Address: h.Address, Port: port, Protocol: proto, Elevate: a.agentElevate(h) == nil}
 }
 
 func (a *App) mcpGroups() string {
@@ -393,7 +411,7 @@ func (a *App) mcpHosts(_ context.Context, raw json.RawMessage) (string, error) {
 	hosts := []mcpHostInfo{}
 	for _, h := range a.store.List() {
 		if args.Group == nil || h.Group == *args.Group {
-			hosts = append(hosts, mcpHostOf(h))
+			hosts = append(hosts, a.mcpHostOf(h))
 		}
 	}
 	return toJSON(map[string]any{"hosts": hosts}), nil
@@ -481,9 +499,14 @@ func (a *App) mcpCredentials(h assets.Host) (session.Credentials, error) {
 
 func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, error) {
 	var args struct {
-		HostID string `json:"host_id"`
+		HostID  string `json:"host_id"`
+		Elevate string `json:"elevate"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
+		return "", err
+	}
+	elevate, err := mcpElevateMode(args.Elevate)
+	if err != nil {
 		return "", err
 	}
 	h, ok := a.store.Get(args.HostID)
@@ -492,6 +515,11 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 	}
 	if !h.SSH() {
 		return "", fmt.Errorf("host %q is a %s host; agents connect to SSH hosts only", args.HostID, h.Protocol)
+	}
+	if elevate != "off" {
+		if err := a.agentElevate(h); err != nil {
+			return "", err
+		}
 	}
 	if err := a.mcpLogin(h); err != nil {
 		return "", err
@@ -541,17 +569,32 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 		return "", mcpDialErr(err)
 	}
 	execOK := a.gatewayExecChannel(h)
+	// "on" makes the session root up front, so a session that cannot be
+	// elevated fails here rather than at the first command.
+	var rootRun commandRunner
+	var rootRel func()
+	if elevate == "on" {
+		rootRun, rootRel, err = a.openRootShell(ctx, client, h)
+		if err != nil {
+			release()
+			return "", err
+		}
+	}
 	a.mcp.mu.Lock()
 	if ctx.Err() != nil || generation != a.mcp.generation {
 		a.mcp.mu.Unlock()
+		if rootRel != nil {
+			rootRel()
+		}
 		release()
 		return "", context.Canceled
 	}
 	lifeCtx, lifeCancel := context.WithCancel(a.mcp.life)
-	s := &mcpSession{host: h, client: client, execOK: execOK, release: release, since: time.Now(), life: &mcpSessionLife{ctx: lifeCtx, cancel: lifeCancel, done: make(chan struct{})}}
+	s := &mcpSession{host: h, client: client, execOK: execOK, elevate: elevate, release: release, since: time.Now(), life: &mcpSessionLife{ctx: lifeCtx, cancel: lifeCancel, done: make(chan struct{})}}
 	if !execOK {
 		s.shell = &mcpShell{}
 	}
+	s.root = &mcpShell{run: rootRun, release: rootRel}
 	a.mcp.next++
 	s.id = "s" + strconv.Itoa(a.mcp.next)
 	a.mcp.pending--
@@ -560,7 +603,7 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 	a.mcp.sessions = append(a.mcp.sessions, s)
 	a.mcp.mu.Unlock()
 	a.invalidate()
-	return toJSON(map[string]any{"session_id": s.id, "host": mcpHostOf(h)}), nil
+	return toJSON(map[string]any{"session_id": s.id, "host": a.mcpHostOf(h), "elevate": s.elevate}), nil
 }
 
 // mcpDialErr says why a connection failed, in words for the agent.
@@ -593,11 +636,62 @@ func (a *App) mcpShellRun(ctx context.Context, s *mcpSession, cmd, dir string, o
 	return s.shell.run.RunWithTimeout(ctx, cmd, dir, out, out, timeout)
 }
 
+// mcpRootRun runs one command over the session's root shell, opening it
+// on first use. root.mu serializes runs, since a shell takes one command
+// at a time; the shell's stderr shares the pty, so out carries both.
+func (a *App) mcpRootRun(ctx context.Context, s *mcpSession, cmd, dir string, out io.Writer, timeout time.Duration) (int, error) {
+	s.root.mu.Lock()
+	defer s.root.mu.Unlock()
+	if s.root.run == nil {
+		run, rel, err := a.openRootShell(ctx, s.client, s.host)
+		if err != nil {
+			return -1, err
+		}
+		s.root.run, s.root.release = run, rel
+	}
+	return s.root.run.RunWithTimeout(ctx, cmd, dir, out, out, timeout)
+}
+
+// mcpAttempt is one run of an agent's command and what it printed.
+type mcpAttempt struct {
+	code    int
+	err     error
+	text    string
+	limited bool
+	bytes   int64
+}
+
+// mcpElevateMode reads connect's elevate argument: "off" (the default),
+// "auto" or "on".
+func mcpElevateMode(s string) (string, error) {
+	switch mode := strings.ToLower(strings.TrimSpace(s)); mode {
+	case "", "off":
+		return "off", nil
+	case "auto", "on":
+		return mode, nil
+	}
+	return "", fmt.Errorf("elevate must be off, auto or on, not %q", s)
+}
+
+// mcpNeedsRoot says the output of a command that failed reads like it
+// needed root: what Linux and BSD shells print for a denied write or a
+// privileged operation. Only "auto" acts on it, and only once per command.
+func mcpNeedsRoot(s string) bool {
+	l := strings.ToLower(s)
+	for _, p := range []string{"permission denied", "operation not permitted", "must be root", "are you root", "need to be root", "access denied"} {
+		if strings.Contains(l, p) {
+			return true
+		}
+	}
+	return false
+}
+
 func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (string, error) {
 	var args struct {
 		SessionID string `json:"session_id"`
 		Command   string `json:"command"`
 		Cwd       string `json:"cwd"`
+		AsRoot    bool   `json:"as_root"`
 		Timeout   int    `json:"timeout_seconds"`
 	}
 	if err := json.Unmarshal(raw, &args); err != nil {
@@ -621,6 +715,15 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	s.life.runs.Add(1)
 	a.mcp.mu.Unlock()
 	defer s.life.runs.Done()
+	// A command runs as root when it asks to or when the session does. The
+	// host is checked here as well as at connect, since it may have been
+	// edited since.
+	asRoot := args.AsRoot || s.elevate == "on"
+	if asRoot {
+		if err := a.agentElevate(s.host); err != nil {
+			return "", err
+		}
+	}
 	if aud == nil {
 		return "", errors.New("audit unavailable; command was not executed")
 	}
@@ -638,43 +741,68 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	if s.life.ctx.Err() != nil {
 		cancel()
 	}
-	out := &commandOutput{remaining: (1 << 20) - 4096, cancel: cancel}
-	counted := &remote.CountingWriter{W: out}
 	start := time.Now()
-	if err := aud.Record(policy.AuditRecord{Time: start, SessionID: "mcp-" + s.id, PaneID: "mcp", Agent: "mcp", Host: s.host.ID, Mode: "mcp", Where: string(policy.Remote), Command: policy.Redact(args.Command), Verdict: "started", Decider: "mcp"}); err != nil {
+	if err := aud.Record(policy.AuditRecord{Time: start, SessionID: "mcp-" + s.id, PaneID: "mcp", Agent: "mcp", Host: s.host.ID, Mode: "mcp", Where: string(policy.Remote), Command: policy.Redact(args.Command), Verdict: "started", Decider: "mcp", AsRoot: asRoot}); err != nil {
 		return "", mcpAuditError{"audit unavailable; command was not executed", err}
 	}
-	var code int
-	var err error
-	if s.execOK {
-		code, err = remote.New(s.client, remote.Options{CommandTimeout: timeout, TurnTimeout: remote.MaxCommandTimeout}).Run(runCtx, args.Command, args.Cwd, counted, counted)
-	} else {
-		code, err = a.mcpShellRun(runCtx, s, args.Command, args.Cwd, counted, timeout)
+	used := a.mcpAttempt(runCtx, s, args.Command, args.Cwd, asRoot, timeout, cancel)
+	elevated := asRoot
+	note := ""
+	if s.elevate == "auto" && !asRoot && used.err == nil && used.code != 0 && !used.limited && mcpNeedsRoot(used.text) {
+		if err := a.agentElevate(s.host); err != nil {
+			note = err.Error()
+		} else if second := a.mcpAttempt(runCtx, s, args.Command, args.Cwd, true, timeout, cancel); second.err != nil {
+			note = second.err.Error()
+		} else {
+			used, elevated = second, true
+			note = "the command was denied as the login user; it ran again as root"
+		}
 	}
-	text, limited := out.result()
+	text := used.text
+	if note != "" {
+		text = joinOut(note, text)
+	}
 	if aud != nil {
-		grade := policy.NewEngine().Classify(policy.Action{Where: policy.Remote, Tool: "run_command", Command: args.Command, Dir: args.Cwd},
+		grade := policy.NewEngine().Classify(policy.Action{Where: policy.Remote, Tool: "run_command", Command: args.Command, Dir: args.Cwd, Root: elevated},
 			policy.Scope{WritableRoots: s.host.AIPolicy.WritableRoots, Sensitive: s.host.AIPolicy.Sensitive})
-		exit := code
+		exit := used.code
 		recordErr := aud.Record(policy.AuditRecord{
 			Time: start, SessionID: "mcp-" + s.id, PaneID: "mcp", Agent: "mcp", Host: s.host.ID, Mode: "mcp",
 			Where: string(policy.Remote), Category: string(grade.Category), Risk: grade.Risk.String(),
-			Command: policy.Redact(args.Command), Verdict: mcpRunVerdict(err), Decider: "mcp", ExitCode: &exit,
-			DurationMS: time.Since(start).Milliseconds(), OutputBytes: counted.Bytes(),
+			Command: policy.Redact(args.Command), Verdict: mcpRunVerdict(used.err), Decider: "mcp", AsRoot: elevated, ExitCode: &exit,
+			DurationMS: time.Since(start).Milliseconds(), OutputBytes: used.bytes,
 		})
 		if recordErr != nil {
-			return "", errors.Join(err, mcpAuditError{"command execution finished but audit recording failed; do not retry the command automatically", recordErr})
+			return "", errors.Join(used.err, mcpAuditError{"command execution finished but audit recording failed; do not retry the command automatically", recordErr})
 		}
 	}
 	switch {
-	case limited && ctx.Err() == nil:
+	case used.limited && ctx.Err() == nil:
 		return "", errors.New(joinOut("output passed 1 MiB; the command was stopped", text))
-	case errors.Is(err, context.DeadlineExceeded):
+	case errors.Is(used.err, context.DeadlineExceeded):
 		return "", errors.New(joinOut(fmt.Sprintf("timed out after %s; the command was stopped", timeout), text))
-	case err != nil:
-		return "", errors.New(joinOut(err.Error(), text))
+	case used.err != nil:
+		return "", errors.New(joinOut(used.err.Error(), text))
 	}
-	return toJSON(map[string]any{"exit_code": code, "output": text}), nil
+	return toJSON(map[string]any{"exit_code": used.code, "output": text, "as_root": elevated}), nil
+}
+
+// mcpAttempt runs the command once, as root or as the login user, and
+// returns what it printed.
+func (a *App) mcpAttempt(ctx context.Context, s *mcpSession, cmd, dir string, root bool, timeout time.Duration, cancel context.CancelFunc) mcpAttempt {
+	out := &commandOutput{remaining: (1 << 20) - 4096, cancel: cancel}
+	counted := &remote.CountingWriter{W: out}
+	var code int
+	var err error
+	if root {
+		code, err = a.mcpRootRun(ctx, s, cmd, dir, counted, timeout)
+	} else if s.execOK {
+		code, err = remote.New(s.client, remote.Options{CommandTimeout: timeout, TurnTimeout: remote.MaxCommandTimeout}).Run(ctx, cmd, dir, counted, counted)
+	} else {
+		code, err = a.mcpShellRun(ctx, s, cmd, dir, counted, timeout)
+	}
+	text, limited := out.result()
+	return mcpAttempt{code: code, err: err, text: text, limited: limited, bytes: counted.Bytes()}
 }
 
 func (a *App) mcpSessions() string {
@@ -685,7 +813,7 @@ func (a *App) mcpSessions() string {
 	}
 	list := []info{}
 	for _, s := range a.mcpSessionList() {
-		list = append(list, info{s.id, mcpHostOf(s.host), s.since.UTC().Truncate(time.Second)})
+		list = append(list, info{s.id, a.mcpHostOf(s.host), s.since.UTC().Truncate(time.Second)})
 	}
 	return toJSON(map[string]any{"sessions": list})
 }

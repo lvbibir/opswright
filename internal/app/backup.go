@@ -263,7 +263,7 @@ func (a *App) restoreBackup(m locales.Messages, p backupPayload) error {
 		}
 	}
 	// Its su password is replaced the same way: a host restored without
-	// one runs its terminals as the login user.
+	// one runs its terminals, and its agents, as the login user.
 	for _, h := range snap.Hosts {
 		key := keychain.HostElevate(h.ID)
 		if previous, exists := a.store.Get(h.ID); exists && previous.TerminalSu && (!h.TerminalSu || len(p.Secrets[key]) == 0) {

@@ -38,9 +38,9 @@ Opswright is the SSH client on this computer that holds the user's hosts. Its lo
 
 ## Steps
 
-1. Find the host with list_groups and list_hosts.
-2. connect with its host_id to get a session_id.
-3. run_command on that session as often as needed.
+1. Find the host with list_groups and list_hosts. A host whose elevate is true may run commands as root.
+2. connect with its host_id to get a session_id; add "elevate":"auto" to retry a denied command as root, or "on" to run every command as root.
+3. run_command on that session as often as needed; as_root runs one command as root.
 4. disconnect when done.
 
 `+"```sh"+`
@@ -54,6 +54,7 @@ curl -sS -X POST %[1]s/run_command \
 ## Rules
 
 - Every command runs on a real server. Start with read-only commands, and ask the user before anything that changes or deletes data, restarts services or reboots.
+- Running as root is the strongest thing this API does. Only elevate or use as_root on a host whose list_hosts elevate is true, only when the task really needs it, and ask the user first: a root command can change anything on the server.
 - Never ask the user for passwords, keys or passphrases. A host refused because it needs one typed has to be used in Opswright by the user.
 - If a host key is not trusted yet, ask the user to connect to the host once in Opswright.
 - If the connection to the base URL is refused, agent access is off: ask the user to turn it on in Opswright, Settings, MCP / Skill.

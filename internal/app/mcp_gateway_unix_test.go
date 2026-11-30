@@ -19,7 +19,10 @@ import (
 func routedGateway(t *testing.T, a *App, srv *sshtest.Server, login string) assets.Host {
 	t.Helper()
 	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
-	cr, err := a.store.SaveCredential(assets.Credential{Name: "bastion", Kind: assets.CredPassword, User: "demo"})
+	// The name carries the server's address, so a test that sets up more
+	// than one bastion does not collide with itself.
+	name := "bastion " + srv.Addr
+	cr, err := a.store.SaveCredential(assets.Credential{Name: name, Kind: assets.CredPassword, User: "demo"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +30,7 @@ func routedGateway(t *testing.T, a *App, srv *sshtest.Server, login string) asse
 		t.Fatal(err)
 	}
 	host, port := splitAddr(t, srv.Addr)
-	gw, err := a.store.SaveGateway(assets.Gateway{Name: "bastion", Address: host, Port: port, User: "liuzhijie", CredentialID: cr.ID, Login: login})
+	gw, err := a.store.SaveGateway(assets.Gateway{Name: name, Address: host, Port: port, User: "liuzhijie", CredentialID: cr.ID, Login: login})
 	if err != nil {
 		t.Fatal(err)
 	}
