@@ -25,6 +25,34 @@ func TestInvalidToolArgumentsDoNotAuthorizeOrRead(t *testing.T) {
 	}
 }
 
+// TestBooleanToolArgument: a boolean argument (run_command's as_root) is
+// accepted and reaches the gate as a root action, and a value that is not
+// a boolean is refused before anything runs.
+func TestBooleanToolArgument(t *testing.T) {
+	fields, err := toolArguments("run_command", `{"command":"id -u","as_root":true}`)
+	if err != nil || fields["as_root"] != true {
+		t.Fatalf("as_root: %v %v", fields, err)
+	}
+	if act := actionFor("run_command", fields); !act.Root {
+		t.Fatalf("the action is not flagged root: %+v", act)
+	}
+	for _, raw := range []string{`{"command":"id -u","as_root":"yes"}`, `{"command":"id -u","as_root":null}`, `{"command":"id -u","as_root":1}`} {
+		if _, err := toolArguments("run_command", raw); err == nil {
+			t.Fatalf("accepted %s", raw)
+		}
+	}
+	// The gate hears the root flag, so it can ask before running.
+	gate := &recordGate{allow: true}
+	session := New(Config{Tools: &fakeTools{}, Gate: gate})
+	var events []Event
+	if err := session.execOne(t.Context(), llm.ToolCall{ID: "c", Name: "run_command", Arguments: `{"command":"id -u","as_root":true}`}, collect(&events)); err != nil {
+		t.Fatal(err)
+	}
+	if len(gate.actions) != 1 || !gate.actions[0].Root {
+		t.Fatalf("gate actions %+v", gate.actions)
+	}
+}
+
 func TestConfigureRedactsExistingHistory(t *testing.T) {
 	const secret = "AKIA0000000000000000"
 	model := &scriptModel{replies: []llm.Message{{Content: "ok"}, {Content: "ok"}}}

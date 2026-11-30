@@ -64,6 +64,12 @@ func toolArgumentsIn(defs []llm.Tool, name, raw string) (map[string]any, error) 
 					return nil, fmt.Errorf("invalid positive integer tool argument: %s", key)
 				}
 				result[key] = float64(number)
+			case "boolean":
+				var flag bool
+				if err := json.Unmarshal(value, &flag); err != nil {
+					return nil, fmt.Errorf("invalid tool argument type: %s", key)
+				}
+				result[key] = flag
 			default:
 				return nil, errors.New("unsupported tool argument schema")
 			}
