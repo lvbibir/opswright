@@ -1,79 +1,79 @@
 # AGENTS.md
 
-Global rules for anyone (human or agent) changing Opswright. Read this before you write code.
+适用于所有改动 Opswright 的人 (human) 与智能体 (agent) 的全局规则。写代码前先读它。
 
-## Hard constraints
+## 硬性约束
 
-- **Pure native UI.** Everything is drawn with MyGo `ui` (v0.10.0). No webview, no HTML, no xterm.js, and no HTML fallback of any kind.
-- **Brand colour #1984FC.** Take colours from the theme (`c.Theme()`, `internal/theme`), never hard-coded hex in views. Every view must work in light and dark.
-- **Every user-visible string in both languages: `en` and `zh-Hans`**: labels, tooltips, accessible labels, errors and menu items. Add the key to both `locales/*.json` catalogs, regenerate the catalog and use the generated accessor (`m.OpenFilesHere()`). These are the supported languages.
-- **Secrets use a local encrypted store opened by one master password** (`internal/keychain`): a random 32-byte master key seals `secrets.enc` (XChaCha20-Poly1305) and is itself sealed under the user's master password with Argon2id (`internal/vault`) in `master.enc` beside it. The same key is cached in the computer's own keychain (`mygo.Secrets`, through `keychain.System`, its one entry there) so this computer opens the store without asking; a data folder carried to another computer, or to another OS user, has `master.enc` but not that cache, and asks for the password once, after which that computer caches the key too. The master password is never stored. Passwords, private keys, passphrases, proxy/forward passwords, snippet bodies, hosts' startup commands, a host's `su` password (`keychain.HostElevate`, typed to answer its terminals' `su -`), AI keys, backup location credentials, the device MCP token and the saved master key all belong in `secrets.enc` or `master.enc`; never write secret plaintext to JSON, settings, logs or disk test fixtures. One-run secrets remain in memory. Startup reads metadata while holding the credential store lifetime lock, then tries a silent unlock (`TryUnlock`) with the cached key, which needs no password; a computer without one stays locked and the lock screen asks. The native app remains usable with secrets locked. Only explicit user actions needing saved secrets request an asynchronous unlock, which the lock screen answers with the master password; a failed attempt shows the lock screen's error and back-off. Automatic forwards, device MCP and automatic backups wait for an unlock. Production has no memory fallback, and a keychain that cannot be read or written only means this computer asks for the password; it never blocks the app. The About page changes the password (re-sealing the same master key, so no secret has to be re-encrypted) and can forget this computer's cached key (`ForgetSystem`). Deleting an owner deletes its encrypted secret entries. No migration or compatibility with any former layout is provided.
-- **Portable secrets leave only in an end-to-end encrypted vault** (`internal/vault`): backup files are a compressed archive (`internal/backup`) sealed with a random vault key wrapped under a key derived from the master password with Argon2id, with all compression, encryption and derivation performed locally; the former JSON payload still restores. There is no separate backup password: exports and backup locations seal under a vault key derived once from the master password when it is set or changed (`keychain.BackupKey`, in `secrets.enc`), so only that one password opens them, on this or any other device, and the settings' "nothing changed" digest is stable across runs. A store that lacks that key, from before it existed or a former install, is not opened silently: the lock screen asks for the master password, which makes it (`ensureBackupKey`), and a former install whose `secrets.enc` has no `master.enc` takes its first password by sealing the key it already holds (`SealPassword`), keeping its secrets. Automatic backups to a location stay opt-in; the scheduled backup to a folder on this computer is on by default. Backup locations (WebDAV, S3 with self-implemented SigV4, GitHub gist via a personal access token) receive only sealed files, never write over another device's files, and prune only this device's. The scheduled backup writes the same sealed files to a folder on this computer (`opswright_bak` beside the data folder unless the user picks another), pruned to a chosen count of this device's own; it needs no location and stores nothing of its own. Backups include secrets by default, with an option to omit them, but never include the local master key (nor `master.enc`), the device MCP token, the backup locations and their credentials (nor the scheduled backup's folder and schedule), the app lock (`applock.json` and its back-off), or anything about this computer's SSH keys (remembered key passphrases and `localkeys.json`, which notes the key each host last logged in with). The one plaintext exception is the host list's own import and export: a CSV the user both chose to export and chose to include secrets in writes its passwords in the clear, behind a warning; it is never written automatically, never sent to a backup location, and its export checkbox is off by default. Restore accepts only secrets belonging to entries in that backup and re-encrypts them under the destination device's master key. Secret batches are committed in one encrypted-file write; metadata failures trigger compensating rollback, without claiming crash atomicity across `hosts.json` and `secrets.enc`. A restore takes the backup's preferences whole, the layout, fonts and session-log folder included, except what belongs to the destination device alone: the background image, the MCP endpoint, the backup locations and the scheduled backup's folder and schedule, and the external ACP agents it starts.
-- **The app lock stands in front of the windows and hides the secrets** (`internal/applock`): it opens with the master password and nothing else, has no password or one-time code of its own, and lives in `applock.json` beside the data, never in settings or a backup; that file keeps only when the windows hide by themselves and the failed attempts' capped back-off, never anything that opens it. A lock asked for by hand (the `actLock` shortcut, the tray, the settings) drops the in-memory master key (`Keychain.Lock`) and shows the lock screen until the password is entered; the rest of that run answers with the password alone, and the next launch opens with this computer's cached key again. The idle minutes and screen lock or sleep (`Platform.HideWindows`) only hide the windows, asking for nothing. While locked every window draws only its lock screen and the tray, shortcuts and host-naming notifications run nothing, while sessions, forwards, transfers and backups go on; anything that needs a saved secret waits for the unlock. The only way out of a forgotten master password is the reset on the lock screen, which first deletes every saved secret (`Keychain.Wipe`, which works while the store is locked), then the lock, keeps the lock screen and restarts the app; the next start deletes the rest of the data folder (hosts, settings, layout, known hosts, AI history and audit, backup locations, backgrounds, `master.enc`) before reading it (`finishReset`), so nothing the lock hid is shown. A new data file must be added to `resetFiles`.
-- **Never commit key files** (`*.key` is ignored; the updater signing key stays outside the repo).
-- **The version lives only in `mygo.json`.**
+- **纯原生界面。** 一切界面都用 MyGo `ui` (v0.10.0) 绘制。不得使用 webview、HTML、xterm.js, 也不得有任何形式的 HTML 兜底。
+- **品牌色 #1984FC。** 颜色一律取自主题 (`c.Theme()`、`internal/theme`), 视图中不得硬编码十六进制色值。每个视图都要在浅色和深色下正常工作。
+- **每个用户可见文案都要有 `en` 和 `zh-Hans` 两种语言**: 标签、提示、无障碍标签、错误信息和菜单项。把 key 加进两个 `locales/*.json` 目录文件, 重新生成 catalog, 并使用生成的访问器 (`m.OpenFilesHere()`)。这两种就是受支持的语言。
+- **机密存放在本地加密凭证库中, 由同一个主密码打开** (`internal/keychain`): 一个随机的 32 字节主密钥封装 `secrets.enc` (XChaCha20-Poly1305), 它自身则用 Argon2id 在用户主密码下再封装一次, 存进旁边的 `master.enc` (`internal/vault`)。同一把密钥会缓存在本机自己的钥匙串里 (`mygo.Secrets`, 经由 `keychain.System`, 这是 `mygo.Secrets` 里唯一的条目), 因此本机无需输入密码即可打开该凭证库; 数据文件夹被带到另一台电脑、或另一个系统用户下时, 只有 `master.enc` 而没有这份缓存的电脑会询问一次密码, 之后那台电脑也会缓存该密钥。主密码从不保存。密码、私钥、口令、代理/转发的密码、片段正文、主机的启动命令、某台主机的 `su` 密码 (`keychain.HostElevate`, 用于应答其终端里的 `su -`)、AI 密钥、备份位置凭据、设备 MCP 令牌和已保存的主密钥, 都属于 `secrets.enc` 或 `master.enc`; 绝不能把机密明文写进 JSON、设置、日志或磁盘上的测试夹具。一次性机密只留在内存中。启动时先持有凭证库的生命周期锁读取元数据, 再用缓存密钥尝试静默解锁 (`TryUnlock`, 无需密码); 没有该缓存的电脑保持锁定, 由锁屏询问。凭证库处于锁定时, 原生应用仍可使用。只有明确需要已保存机密的用户操作才请求异步解锁, 由锁屏用主密码应答; 失败一次会显示锁屏的错误和退避。自动转发、设备 MCP 和自动备份都等待解锁。生产版没有内存兜底, 钥匙串无法读取或写入只意味着本机会询问密码, 绝不会阻塞应用。关于页面可以修改密码 (重新封装同一把主密钥, 因此无需重新加密任何机密), 也可以忘记本机缓存的密钥 (`ForgetSystem`)。删除某个 owner 会一并删除其加密机密条目。不提供与任何旧布局的迁移或兼容。
+- **可携带的机密只能通过端到端加密的 vault 离开本机** (`internal/vault`): 备份文件是压缩归档 (`internal/backup`), 用随机 vault 密钥封装, 而该密钥又包在用主密码经 Argon2id 派生的密钥之下, 压缩、加密和派生全部在本地完成; 旧版 JSON 载荷仍可恢复。没有单独的备份密码: 导出和备份位置都用一把 vault 密钥封装, 该密钥在主密码设置或变更时由主密码派生一次 (`keychain.BackupKey`, 存于 `secrets.enc`), 因此只有这一个密码能在本机或任何其他设备上打开它们, 设置里的"无变化"摘要也跨次运行保持稳定。缺少这把密钥的凭证库 (它出现之前的, 或旧安装留下的) 不会被静默打开: 锁屏会询问主密码, 由它生成该密钥 (`ensureBackupKey`); 而 `secrets.enc` 没有配套 `master.enc` 的旧安装, 则通过封装它已持有的密钥 (`SealPassword`) 取得它的首个密码, 机密不丢。发往备份位置的自动备份默认关闭, 需手动开启; 定时备份到本机某个文件夹则默认开启。备份位置 (WebDAV、自行实现 SigV4 的 S3、用个人访问令牌的 GitHub gist) 只接收已封装的文件, 绝不覆盖另一台设备的文件, 也只清理本机自己的。定时备份把同样的已封装文件写入本机某个文件夹 (数据文件夹旁边的 `opswright_bak`, 除非用户另选), 并按选定数量只清理本机自己的文件; 它不需要备份位置, 也不存储自己的任何东西。备份默认包含机密, 也可选择省略, 但绝不包含本机主密钥 (也不含 `master.enc`)、设备 MCP 令牌、备份位置及其凭据 (也不含定时备份的文件夹和计划)、应用锁 (`applock.json` 及其退避), 以及任何关于本机 SSH 密钥的内容 (已记住的密钥口令和 `localkeys.json`, 后者记录每台主机上次用哪把密钥登录)。唯一的明文例外是主机列表自身的导入与导出: 用户既选择导出、又选择包含机密的 CSV 会把密码明文写出, 前面有警告; 它从不自动写出, 从不送往备份位置, 其导出勾选项默认关闭。恢复只接受属于该备份中条目的机密, 并用目标设备的主密钥重新加密。机密以单次加密文件写入提交; 元数据失败会触发补偿性回滚, 但不宣称对 `hosts.json` 和 `secrets.enc` 具备崩溃原子性。恢复会整体采用备份的偏好设置, 包括布局、字体和会话日志文件夹, 唯独排除只属于目标设备的那些: 背景图、MCP 端点、备份位置与定时备份的文件夹和计划, 以及它启动的外部 ACP 智能体。
+- **应用锁站在所有窗口前面并隐藏机密** (`internal/applock`): 它只用主密码打开, 别无其他, 自身没有密码, 也没有一次性验证码, 并且保存在数据旁边的 `applock.json`, 绝不进设置或备份; 该文件只保留窗口何时自行隐藏、以及失败尝试的上限退避, 从不保留任何能打开它的东西。手动加锁 (`actLock` 快捷键、托盘、设置) 会丢弃内存中的主密钥 (`Keychain.Lock`), 并显示锁屏直到输入密码; 该次运行之后只用密码应答, 下次启动则再次用本机缓存的密钥打开。空闲分钟数以及锁屏或休眠 (`Platform.HideWindows`) 只隐藏窗口, 什么都不询问。锁定期间每个窗口只绘制自己的锁屏和托盘, 快捷键和主机命名通知什么都不运行, 而会话、转发、传输和备份照常进行; 任何需要已保存机密的操作都等待解锁。忘了主密码的唯一出路是锁屏上的重置: 它先删除所有已保存的机密 (`Keychain.Wipe`, 在凭证库锁定时也能工作), 再删除应用锁, 保留锁屏并重启应用; 下次启动会在读取数据文件夹之前删掉其余部分 (主机、设置、布局、已知主机、AI 历史和审计、备份位置、背景、`master.enc`) (`finishReset`), 因此应用锁隐藏过的东西不会露出。新增数据文件必须加进 `resetFiles`。
+- **绝不提交密钥文件** (`*.key` 已被忽略; 更新签名密钥留在仓库之外)。
+- **版本号只存在于 `mygo.json`。**
 
-## Icons: Remix Icon for actions, LobeHub for AI brands, Material Icon Theme for file content
+## 图标: 动作用 Remix Icon, AI 品牌用 LobeHub, 文件内容用 Material Icon Theme
 
-- All interface/action icons, excluding file/folder content artwork below, come from [Remix Icon](https://remixicon.com/) **v4.8.0**, vendored in `internal/icons/svg/` (Apache-2.0; `internal/icons/LICENSE` and `NOTICE` must stay). Do not upgrade past 4.8.0 without checking the licence: 4.9+ uses the "Remix Icon License v1.0".
-- AI provider and model brand icons come exclusively from [LobeHub Icons](https://icons.lobehub.com/), vendored in `internal/aibrands/png/` with a pinned upstream version, `LICENSE` and `NOTICE`, and scaled by `internal/aibrands/gen.go` to the size the interface draws (see `NOTICE`). Use the official `-color` variant whenever available; brands without one retain the official light/dark artwork. Render native bitmaps without theme tinting, decode them on first use, never fetch artwork at runtime.
-- Use `aibrands.Model(modelID, provider)` for models, matching their names before falling back to `aibrands.Provider(provider)` for unknown models. Select `Light`/`Dark` for the current theme; matching must never rewrite the model ID sent to the API. Add new brands and model families to this shared package, never per-view matching.
-- File and folder content icons come exclusively from [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) **v5.40.0**, vendored unchanged in `internal/fileicons/svg/` with local embedding; lookup uses `fileicons.Lookup(basename, isDir)`, with upstream defaults for unknown entries. Render its `Light`/`Dark` SVG using `ui.Image` to preserve original colors, never theme-tint or download artwork at runtime. This exception applies only to file/folder content, not interface actions. Keep all MIT, applicable Apache-2.0, Pictogrammers and provenance notices in `resources/licenses/material-icon-theme/`, which ships with the app.
-- No other icon set, no icon fonts, no hand-drawn SVG paths in views.
-- For Remix action icons, use the `-line` style. Use the matching `-fill` only for an active state, passed as `IconButton.On`.
-- Do not add tests for icon/logo artwork, icon catalogs or icon lookup mappings (see "Tests and checks": logic tests only).
-- To add an icon:
-  1. Copy `icons/<Category>/<name>.svg` from the RemixIcon `v4.8.0` tag into `internal/icons/svg/`, unchanged.
-  2. Add a variable in `internal/icons/icons.go` named by meaning, not by shape: `Upload = load("upload-2-line")`.
+- 所有界面/动作图标 (不含下面文件/文件夹内容的美术) 都来自 [Remix Icon](https://remixicon.com/) **v4.8.0**, 以 vendored 方式内置在 `internal/icons/svg/` (Apache-2.0; `internal/icons/LICENSE` 和 `NOTICE` 必须保留)。未确认许可证前不要升过 4.8.0: 4.9+ 使用 "Remix Icon License v1.0"。
+- AI 提供商和模型品牌图标只来自 [LobeHub Icons](https://icons.lobehub.com/), 以 vendored 方式内置在 `internal/aibrands/png/`, 附固定版本、`LICENSE` 和 `NOTICE`, 并由 `internal/aibrands/gen.go` 缩放到界面绘制的尺寸 (见 `NOTICE`)。有官方 `-color` 变体时就用它; 没有的保留官方浅色/深色美术。原生位图渲染不做主题着色, 首次使用时解码, 绝不在运行时抓取美术资源。
+- 模型的图标用 `aibrands.Model(modelID, provider)`, 先按模型名匹配, 未知模型再回落到 `aibrands.Provider(provider)`。按当前主题选择 `Light`/`Dark`; 匹配绝不能改写发给 API 的模型 ID。新品牌和模型系列加进这个共享包, 绝不做每视图各写一套的匹配。
+- 文件和文件夹内容图标只来自 [Material Icon Theme](https://github.com/material-extensions/vscode-material-icon-theme) **v5.40.0**, 以 vendored 方式原样内置在 `internal/fileicons/svg/`; 查找用 `fileicons.Lookup(basename, isDir)`, 未知项用上游默认值。用 `ui.Image` 渲染它的 `Light`/`Dark` SVG 以保留原始颜色, 绝不做主题着色或在运行时下载美术资源。这一例外只适用于文件/文件夹内容, 不适用于界面动作。把所有 MIT、适用的 Apache-2.0、Pictogrammers 和来源声明保留在 `resources/licenses/material-icon-theme/`, 它随应用一起分发。
+- 不得使用任何其他图标集、图标字体, 也不得在视图里手绘 SVG 路径。
+- Remix 动作图标用 `-line` 风格。只有激活状态才用对应的 `-fill`, 通过 `IconButton.On` 传入。
+- 不为图标/logo 美术、图标目录或图标查找映射添加测试 (见"测试与检查": 只测逻辑)。
+- 新增一个图标:
+  1. 从 RemixIcon `v4.8.0` tag 里把 `icons/<Category>/<name>.svg` 原样复制到 `internal/icons/svg/`。
+  2. 在 `internal/icons/icons.go` 里加一个变量, 按含义而非形状命名: `Upload = load("upload-2-line")`。
 
-## App icon
+## 应用图标
 
-- The source is `icon/logo.jpg`. `resources/icon.png` (the Windows icon), `resources/icon-dev.png` (the `mygo dev` app, not shipped) and `icon/logo-ui.png` (the logo the interface draws) are generated from it: never edit them by hand. After changing the logo, run `go run icon/gen.go` and commit the logo and every generated file.
-- Keep sources out of `resources/`: everything there ships with the app.
+- 源文件是 `icon/logo.jpg`。`resources/icon.png` (Windows 图标)、`resources/icon-dev.png` (`mygo dev` 应用, 不随发布) 和 `icon/logo-ui.png` (界面绘制的 logo) 都由它生成: 绝不手工编辑。改过 logo 后, 运行 `go run icon/gen.go` 并提交 logo 及每个生成文件。
+- 源码不要放进 `resources/`: 那里的一切都随应用发布。
 
-## IconButton vs text Button
+## IconButton 与文本 Button
 
-- Every icon-only action is an `IconButton` (`internal/app/iconbutton.go`). Do not build ad-hoc clickable icons with `ui.ButtonBase` or `ui.Icon` + click handling.
-- `Label` is required and comes from the locale catalog. It is both the tooltip and the accessible label, so it names the action, not the icon.
-- Set `Active` (and `On`) for a state that is on, `Toggle` for a toggle, `Disabled` when the action cannot run, `Danger` for destructive actions, `Size: Small` in dense rows.
-- Hover, press, active and focus styles come from the theme accent. Do not restyle per call site.
-- A text `Button` / `PrimaryButton` is only for the primary actions of a dialog or form.
+- 每个只有图标的动作都是 `IconButton` (`internal/app/iconbutton.go`)。不要用 `ui.ButtonBase` 或 `ui.Icon` 加点击处理去拼临时的可点击图标。
+- `Label` 必填, 来自 locale catalog。它同时是提示和无障碍标签, 所以要命名动作, 而不是图标。
+- 处于开启状态用 `Active` (配合 `On`), 开关用 `Toggle`, 动作无法执行时用 `Disabled`, 破坏性动作用 `Danger`, 密集行里用 `Size: Small`。
+- 悬停、按下、激活和聚焦样式都来自主题强调色。不要在各调用点重新设定样式。
+- 文本 `Button` / `PrimaryButton` 只用于对话框或表单的主操作。
 
-## Right rail: everything it opens is a draggable pane
+## 右侧栏: 它打开的一切都是可拖拽面板
 
-- Unless a task explicitly says otherwise, every window the right rail opens (system monitor, process usage, host details, Docker, snippets, command history, broadcast, session logs and any new one) is a workspace pane, like the files pane: never a fixed column, drawer or stacked panel beside the panes.
-- Such a tool is a `layout.Kind` listed in `isTool` (`internal/app/toolpane.go`), named in `nameTools`, with icons in `kindIcon`, and drawn by `toolPaneView`. Its header drags it onto any pane's edge or another tab, and split dividers resize it. The header holds its name, its own actions and the close button; the body has no title bar of its own.
-- The rail toggles it with `ToggleTool` and lights it with `toolHere`; code that must only show it (a notification, a link) uses `ShowTool`. There is one of each per workspace: toggling it from another tab brings it beside the focused pane. It never keeps the tab's focus, so it works on `a.focused()`. The layout saves where it is (a pane on no host, one of each), never what it shows.
+- 除非任务明确另有要求, 右侧栏打开的每个窗口 (系统监控、进程占用、主机详情、Docker、片段、命令历史、广播、会话日志以及任何新增的) 都和文件面板一样, 是工作区面板: 绝不是固定的列、抽屉, 也不是挨着面板再堆一个面板。
+- 这样的工具是一个 `layout.Kind`, 列在 `isTool` (`internal/app/toolpane.go`) 里, 在 `nameTools` 中命名, 图标在 `kindIcon` 中, 由 `toolPaneView` 绘制。它的标题栏可把它拖到任意面板边缘或另一个标签页上, 分割线可调整它的尺寸。标题栏放它的名称、它自己的动作和关闭按钮; 主体没有自己的标题栏。
+- 右侧栏用 `ToggleTool` 切换它, 用 `toolHere` 点亮它; 只负责显示它 (通知、链接) 的代码用 `ShowTool`。每个工作区各有一个: 从另一个标签页切换会把它带到聚焦面板旁边。它从不占据标签页的焦点, 所以它在 `a.focused()` 上工作。布局保存它在哪里 (一个不挂在任何主机上的面板, 每种一个), 从不保存它显示什么。
 
-## Design system
+## 设计系统
 
-- Reference: macOS 27 (Liquid Glass). The accent is always #1984FC.
-- Type scale only (`Caption 11, Footnote 12, Body 13, Title3 15, Title2 17, Title1 22`); spacing only via `theme.Space(n)` (4px grid); radii only via the `Radius*` tokens; shadows only via the `Shadow.*` tokens. New tokens need a test in `internal/theme/theme_test.go`.
-- Identity tints come from `theme.Tint(id)` / `TintAt(i)`. Banners are rounded, tinted at α .12 with a matching border and a Remix icon.
-- Sheets and dialogs use `sheet()` in `internal/app/style.go`. Their first field must autofocus and use a `focusHold` so typing works without a click. Buttons in sheets and settings are pills (`Capsule`).
-- Glass without blur: MyGo has no backdrop blur here, so glass is approximated with alpha fills, hairlines and soft shadows. Do not fake blur with images or a webview.
+- 参照: macOS 27 (Liquid Glass)。强调色始终是 #1984FC。
+- 只用这套字号 (`Caption 11, Footnote 12, Body 13, Title3 15, Title2 17, Title1 22`); 间距只用 `theme.Space(n)` (4px 网格); 圆角只用 `Radius*` 令牌; 阴影只用 `Shadow.*` 令牌。新令牌需要在 `internal/theme/theme_test.go` 里有测试。
+- 身份色来自 `theme.Tint(id)` / `TintAt(i)`。横幅 (banner) 是圆角的, 以 α .12 着色, 配一条同色边框和一个 Remix 图标。
+- 表单页和对话框用 `internal/app/style.go` 里的 `sheet()`。它们的第一个字段必须自动聚焦并使用 `focusHold`, 这样不用点击就能输入。表单页和设置里的按钮是药丸形 (`Capsule`)。
+- 无模糊的玻璃: MyGo 在这里没有背景模糊, 所以玻璃用 alpha 填充、发丝线和柔和阴影来近似。不要用图片或 webview 伪造模糊。
 
-## Keyboard
+## 键盘
 
-- App-wide shortcuts use `appMods` (Ctrl+Shift) so the terminal can handle plain Ctrl+letter. A new app shortcut must go through `isAppShortcut` so the terminal yields it.
-- On Windows, the terminal uses Ctrl+V to paste and Ctrl+C to copy a selection. With no selection, Ctrl+C reaches the shell.
-- Do not take a platform's standard editing shortcuts (⌘A, ⌘C, ⌘V and their equivalents).
-- Users can record their own shortcuts (`settings.Shortcuts`). A new app shortcut is an entry in `actions` (`internal/app/keymap.go`), which the dispatcher, `isAppShortcut`, the menus, the Shortcuts page and the command palette all read; never claim its key with a hard-coded `c.Shortcut`. Recorded shortcuts must hold `shortcutMods`, with one exception: the tab actions (`selectTab1`–`selectTab9`) may be recorded as Alt and a digit alone (`altDigit`), giving that key to the app instead of the shell; the terminal drops the character the key types after it. Their defaults stay on `appMods`.
+- 应用级快捷键用 `appMods` (Ctrl+Shift), 以便终端能处理裸 Ctrl+字母。新增应用快捷键必须走 `isAppShortcut`, 让终端让出该键。
+- 在 Windows 上, 终端用 Ctrl+V 粘贴、用 Ctrl+C 复制选区。没有选区时, Ctrl+C 交给 shell。
+- 不要占用平台标准的编辑快捷键 (⌘A、⌘C、⌘V 及其等价键)。
+- 用户可以录制自己的快捷键 (`settings.Shortcuts`)。新增应用快捷键就是 `actions` (`internal/app/keymap.go`) 里的一条, 调度器、`isAppShortcut`、菜单、快捷键页面和命令面板都读它; 绝不用硬编码的 `c.Shortcut` 去占键。录制的快捷键必须带 `shortcutMods`, 只有一个例外: 标签页动作 (`selectTab1`–`selectTab9`) 可以只录成 Alt 加一个数字 (`altDigit`), 把这个键交给应用而不是 shell; 终端会丢掉该键随后打出的那个字符。它们的默认值仍留在 `appMods`。
 
-## Tests and checks
+## 测试与检查
 
-- **Documentation-only changes: do not run any tests.** Review the documentation diff instead.
-- **Code changes: unless the current task explicitly requires broader verification, run only the unit tests covering the modified or newly added behavior.** Select the affected packages and test names with `go test -race -count=1 ./path/to/package -run '^(TestAffected|TestNew)$'`; replace the example package and names with the actual relevant tests. Do not run the full test suite (`go test ./...`, `go test -race ./...`, or equivalent), or unrelated tests. A commit or push alone is not a reason to broaden the test scope.
-- If relevant unit tests are missing, add focused coverage where appropriate and report any remaining coverage gap; do not substitute a full test run.
-- **Logic tests only; no UI or image tests.** Do not write tests about how the interface looks or is laid out: no screenshots or pixel sampling (`tt.Image()`, `RGBAAt`), colours, sizes, positions or bounds, wrapping, scroll offsets, tooltips or accessible labels, cursors, hover/focus/press styles, icons, or rendering across languages and themes. A UI-only change needs no test. Test behaviour and state instead: persisted data, secrets and their rollback, authorization and unlock, connections, commands sent or withheld, transfers, errors, and security gates. Prefer calling the logic or the handler directly; drive a flow through `ui.Tester` only when the behaviour cannot be reached otherwise, and then assert on state, not on what is drawn. A field bound to a TextInput is overwritten from the input's own state on the next frame; drive such flows by calling the handler rather than setting the field and clicking.
-- Keep changed Go files formatted with `gofmt`; scope any required `go vet` checks to affected packages. Do not run repository-wide or cross-platform checks unless explicitly required by the current task.
-- After editing `locales/*.json`, regenerate the catalog:
+- **纯文档改动: 不跑任何测试。** 改为审查文档 diff。
+- **代码改动: 除非当前任务明确要求更宽的验证, 只跑覆盖被改动或新增行为的单元测试。** 用 `go test -race -count=1 ./path/to/package -run '^(TestAffected|TestNew)$'` 选出受影响的包和测试名; 把示例包名和测试名换成实际相关的那些。不要跑全量测试 (`go test ./...`、`go test -race ./...` 或等价命令), 也不要跑无关测试。仅凭一次提交或推送不足以放宽测试范围。
+- 缺少相关单元测试时, 在合适的地方补上有针对性的覆盖, 并报告剩余的覆盖缺口; 不要用全量测试代替。
+- **只测逻辑; 不测界面和图像。** 不要写关于界面外观或布局的测试: 不截图、不做像素采样 (`tt.Image()`、`RGBAAt`), 不测颜色、尺寸、位置或边界、换行、滚动偏移、提示或无障碍标签、光标、悬停/焦点/按下样式、图标, 也不测跨语言和主题的渲染。纯界面改动不需要测试。改为测行为和状态: 持久化数据、机密及其回滚、授权与解锁、连接、已发出或已扣下的命令、传输、错误和安全闸门。优先直接调用逻辑或处理器; 只有当行为无法用别的方式触达时, 才通过 `ui.Tester` 驱动一个流程, 而且此时断言状态, 不断言绘制出来的东西。绑定到 TextInput 的字段会在下一帧被输入框自身的状态覆盖; 这类流程要调用处理器来驱动, 而不是设置字段再点击。
+- 改动的 Go 文件保持 `gofmt` 格式化; 任何必要的 `go vet` 检查都限定在受影响的包。除非当前任务明确要求, 不要跑全仓库或跨平台的检查。
+- 编辑 `locales/*.json` 之后, 重新生成 catalog (`go tool mygo build` 会先跑同一步: 访问器有变化就写出, catalog 有错就构建失败; 但生成结果要一起提交, 所以改动后仍要显式跑一次):
 
 ```sh
 GOFLAGS=-mod=mod go run github.com/egoist/mygo/cmd/mygo generate
 ```
 
-- Build only with MyGo's own `go tool mygo build`, never hand-rolled packaging:
+- 只用 MyGo 自己的 `go tool mygo build` 构建, 绝不用手工打包 (`MYGO_UPDATER_PRIVATE_KEY` 可选: 带上它才会额外产出签名更新包、增量包和 `update-<platform>.json`, 日常构建不设它也只出可执行文件):
 
 ```sh
 MYGO_UPDATER_PRIVATE_KEY="$(cat path/to/mygo-update.key)" \
@@ -81,21 +81,21 @@ go tool mygo build \
   -platform windows/amd64 -o dist
 ```
 
-## Local development on this fork
+## 本 fork 的本地开发
 
-This fork is developed on WSL2 and targets Windows only. The machine setup (Go under `/usr/local/go`), the daily loop (headless tests in WSL, `go tool mygo build -platform windows/amd64` into `/mnt/c`), and its caveats (Windows-only behaviour is verified by running the exe on Windows, portable data folders, NSIS, update signing, syncing `upstream`, CI minutes) are in [docs/development-wsl.md](docs/development-wsl.md) (in Chinese). Read it before building, running or packaging anything on this machine.
+本 fork 在 WSL2 上开发, 交付目标只有 Windows 客户端 (Linux 版只能作冒烟调试, 不代表 Windows 上的行为)。本机的环境、日常循环和注意事项都写在 [docs/development-wsl.md](docs/development-wsl.md) (中文) 里, 并随本机环境变化而更新: 这里只指向它, 不复述它的内容。在这台机器上构建、运行或打包任何东西之前先读它。
 
-## Commits
+## 提交
 
-- Every commit goes through the git-commit skill: stage the logical change, then let it read the diff and derive the conventional type, scope and message. Never hand-write a message from memory of the edits.
-- Commit messages are in Chinese: the description and body are Chinese, while the conventional-commit keyword and a code-area scope stay English, e.g. `feat(shortcuts): 标签切换快捷键可录制为 Alt/⌥ 加数字`. git-cliff groups the release notes by that keyword (`cliff.toml`), so the prefix itself is never translated.
-- One logical change per commit. `bump.sh`'s release commit keeps its exact English wording (`chore(release): bump version to <x.y.z>`): `cliff.toml` skips it by that pattern, and a translated one would leak into the release notes.
+- 每次提交都走 git-commit skill: 暂存这次逻辑改动, 再由它读 diff 推导出 conventional 类型、scope 和描述。绝不凭对改动的记忆手写提交信息。
+- 提交信息用中文: 描述和正文是中文, conventional-commit 关键字和代码区域 scope 保持英文, 例如 `feat(shortcuts): 标签切换快捷键可录制为 Alt/⌥ 加数字`。git-cliff 按该关键字分组发布说明 (`cliff.toml`), 所以前缀本身从不翻译。
+- 一次提交一个逻辑改动。`bump.sh` 的发布提交保持它精确的英文措辞 (`chore(release): bump version to <x.y.z>`): `cliff.toml` 按该模式跳过它, 翻译过的版本会漏进发布说明。
 
-## CI and releases
+## CI 与发布
 
-- CI is GitHub Actions (`.github/workflows/ci.yml`, `release.yml`); keep both green. `ci.yml` runs the full checks, tests and builds on every push to `main`, on `v*` tags and by hand; pushes to `main` touching only `docs/`, Markdown or `LICENSE` are skipped, a newer push to `main` cancels the older run, other branches and pull requests run nothing, and `bump.sh`'s release commit is checked only on its tag (private repo, billed minutes). A tag whose commit differs from one with a passed run on `main` only in `mygo.json`'s version and skipped files reuses that run (`.github/ci-reuse.sh`, waiting for it if still running): no tests, and for a stable tag no builds either, since `release.yml` builds and signs; keep its file list in step with `paths-ignore`. Local verification before a push therefore still follows the change-scoped rules above, including the documentation-only exemption; a release tag also waits for `ci.yml` on that tag.
-- `v<version>` is a stable release: `release.yml` builds, signs and verifies every platform, waits for `ci.yml` to pass on the same tag, then publishes the release as latest with all assets, `SHA256SUMS` and the notes (signing secrets: `.github/RELEASING.md`). A failed CI or build publishes nothing: re-run the failed jobs.
-- Release notes come from the conventional commits since the previous stable tag, through `cliff.toml` (git-cliff): the release body adds download links, the update manifests (the in-app update window) get the notes alone.
-- `v<version>-beta-<yyyymmddhhmmss>` is an internal beta: only `ci.yml` runs, it never makes a Release and beta builds have no update channel. The timestamp must be a real UTC time in 2020–2099.
-- The base `<version>` of any tag must equal `mygo.json`'s version, or the build fails.
-- To release: run the local checks, then `./bump.sh -v <x.y.z> -p`: it sets `mygo.json`'s version, commits `chore(release): bump version to <x.y.z>` (left out of the notes), tags `v<x.y.z>` and pushes both. Agents never push tags themselves.
+- CI 是 GitHub Actions (`.github/workflows/ci.yml`、`release.yml`); 只要还启用着, 两个都必须保持绿色, 失败要修而不要靠关掉 CI 绕过。本 fork 是个人自用, 也可以整体禁用它 (fork 的 Settings → Actions), 那样就不跑任何 CI。`ci.yml` 在每次推送到 `main`、每个 `v*` tag 以及手动触发时跑完整的检查、测试和构建; 只触碰 `docs/`、Markdown 或 `LICENSE` 的 `main` 推送会跳过, 更新的一次 `main` 推送会取消更早的运行, 其他分支和 pull request 什么都不跑, 而 `bump.sh` 的发布提交只在它的 tag 上被检查 (私有仓库, 分钟数计费)。与某个已在 `main` 上通过运行的提交相比, 只差 `mygo.json` 版本号和被跳过文件的 tag 提交会复用那次运行 (`.github/ci-reuse.sh`, 若仍在运行则等待它): 不跑测试, 稳定 tag 连构建也不跑, 因为 `release.yml` 会构建并签名; 要让它的文件列表与 `paths-ignore` 保持一致。因此推送前的本地验证仍遵循上面的按改动范围限定规则, 包括纯文档豁免; 发布 tag 还要等 `ci.yml` 在该 tag 上跑完。
+- `v<version>` 是稳定发布: `release.yml` 构建、签名并验证每个平台, 等 `ci.yml` 在同一 tag 上通过, 然后以 latest 发布, 附上所有资产、`SHA256SUMS` 和发布说明 (签名密钥: `.github/RELEASING.md`)。CI 或构建失败则什么都不发布: 重跑失败的 job。
+- 发布说明来自上一个稳定 tag 以来的 conventional commits, 经由 `cliff.toml` (git-cliff): 发布正文另外加上下载链接, 更新清单 (应用内的更新窗口) 只拿发布说明。
+- `v<version>-beta-<yyyymmddhhmmss>` 是内部 beta: 只有 `ci.yml` 运行, 它从不创建 Release, beta 构建也没有更新通道。时间戳必须是 2020–2099 年间的真实 UTC 时间。
+- 任何 tag 的基础 `<version>` 必须等于 `mygo.json` 的版本号, 否则构建失败。
+- 发布流程: 跑本地检查, 然后 `./bump.sh -v <x.y.z> -p`: 它设置 `mygo.json` 的版本号, 提交 `chore(release): bump version to <x.y.z>` (不入发布说明), 打 tag `v<x.y.z>` 并推送两者。智能体绝不自己推送 tag。

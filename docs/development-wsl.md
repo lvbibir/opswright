@@ -31,7 +31,7 @@ EOF
 ## 日常开发循环
 
 ```sh
-cd /root/pi/sshyard  # 本机克隆目录名仍为 sshyard, 可自行 mv 改名
+cd /root/opswright  # 本机克隆目录
 
 # 1. 首次或 go.mod / go.sum 变更后拉依赖 (约 11 秒)
 go mod download
@@ -41,15 +41,16 @@ go test -race -count=1 ./internal/session/...                   # 换成本次�
 go test -race -count=1 ./internal/app -run '^TestAddHostFlow$'  # 单个用例示例
 
 # 3. 出 Windows 版 (约 20 秒), 直接出到桌面, 构建完双击就能测
+#    构建前会自动重新生成 locales catalog; 日常构建不需要签名私钥 (见"注意事项")
 go tool mygo build -platform windows/amd64 -o /mnt/c/Users/lvbibir/Desktop
 # 产物: /mnt/c/Users/lvbibir/Desktop/windows-amd64/Opswright.exe (GUI 子系统, 无控制台窗口)
 # Windows 双击运行; 或 WSL 里直接执行 /mnt/c/Users/lvbibir/Desktop/windows-amd64/Opswright.exe
 
-# 4. 改了 locales/*.json 后重新生成 catalog (mygo build 时也会自动检查)
+# 4. 改了 locales/*.json 后重新生成 catalog (生成结果要一起提交)
 GOFLAGS=-mod=mod go run github.com/egoist/mygo/cmd/mygo generate
 ```
 
-提交前 (与 AGENTS.md 一致): `gofmt` 保持改动文件格式; `go vet` 只跑改动包; 测试只跑相关用例, 不跑全量.
+提交前的检查同 AGENTS.md 的"测试与检查": `gofmt` 保持改动文件格式, `go vet` 只限定改动包, 测试只跑相关用例.
 
 ## 本地测试用假服务器
 
@@ -90,14 +91,13 @@ rm -rf "$D"
 - 只跑要验证的包或用例, 不重复 Linux 全量测试.
 - 产物一律写到仓库外; **验证结束必须 `rm -rf` 掉**, 不在工作区、`/mnt/c` 用户目录留下
   任何临时文件 (测试二进制、生成目录等).
-- 交叉编译的测试二进制只覆盖逻辑; Windows 专属运行时行为 (ConPTY 本地终端、托盘、WSL
-  发行版探测等) 仍要在 Windows 上跑真正的 exe 实测, 见"注意事项"里的"测试的边界"与
-  "在 Windows 上实测正在运行的便携版".
+- 交叉编译的测试二进制只覆盖逻辑; Windows 专属运行时行为仍要在 Windows 上跑真正的
+  exe 实测 (边界见"注意事项"的"测试的边界", 步骤见下一节).
 
 ## 在 Windows 上实测正在运行的便携版
 
-托盘、ConPTY 本地终端、WSL 发行版探测这类只有 Windows 能确认的行为, 以及经真实主机 /
-堡垒机的端到端流程, 都要跑真正的 exe. 本机的 Opswright 是常驻的便携版:
+只有 Windows 能确认的运行时行为, 以及经真实主机 / 堡垒机的端到端流程, 都要跑真正的 exe
+(行为清单见"注意事项"的"测试的边界"). 本机的 Opswright 是常驻的便携版:
 
 | 项 | 值 |
 | --- | --- |
@@ -113,7 +113,7 @@ rm -rf "$D"
 /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile \
   -Command "Get-Process Opswright | Select-Object -ExpandProperty Path"
 
-# 1. 出 Windows 版
+# 1. 出 Windows 版 (同"日常开发循环", 签名私钥可选)
 go tool mygo build -platform windows/amd64 -o /mnt/c/Users/lvbibir/Desktop
 
 # 2. 优雅退出正在运行的实例 (taskkill 不带 /F 即 WM_CLOSE)
@@ -153,7 +153,7 @@ curl -sS -X POST $API/disconnect  -H "Authorization: Bearer $B" -H "Content-Type
 
 ## 注意事项
 
-**测试的边界.** 界面逻辑用 `ui.Tester` 无头驱动, 加上进程内假服务器 (`internal/sshtest`), 绝大多数逻辑与交互都能在 WSL 里测. 只有 Windows 专属的运行时行为 (ConPTY 本地终端、托盘、WSL 发行版探测等) 必须跑 exe 在 Windows 上实测. 不要拿 Linux 构建验证 Windows 行为; 本机有 WSLg, Linux 版 (`go run .`) 可用于快速冒烟, 但不代表 Windows 上的样子.
+**测试的边界.** 界面逻辑用 `ui.Tester` 无头驱动, 加上进程内假服务器 (`internal/sshtest`), 绝大多数逻辑与交互都能在 WSL 里测. 只有 Windows 专属的运行时行为 (ConPTY 本地终端、托盘、WSL 发行版探测等) 必须在 Windows 上跑 exe 实测. 不要拿 Linux 构建验证 Windows 行为; 本机有 WSLg, Linux 版 (`go run .`) 可用于快速冒烟, 但不代表 Windows 上的样子.
 
 **数据目录隔离.**
 
@@ -164,7 +164,7 @@ curl -sS -X POST $API/disconnect  -H "Authorization: Bearer $B" -H "Content-Type
 **安装器与更新.**
 
 - 默认跳过 setup.exe 安装器 (构建日志有 "install NSIS" 提示): 需要时 `sudo apt install nsis` 再构建; 自用直接跑 exe, 不必装.
-- 本 fork 使用自有的更新签名密钥对 (Ed25519). 公钥写在 `mygo.json` 的 `updates.publicKey`; 私钥保存在仓库外 (本机为 `/root/opswright-signing/mygo-update.key`), 正式发布时由 CI 以 `MYGO_UPDATER_PRIVATE_KEY` secret 传入. 应用内自动更新只信任该私钥签名的清单, 丢失私钥会让已安装应用无法更新. 轮换或换机器: `go tool mygo keygen -o <目录>` 生成新密钥对, 把公钥写进 `mygo.json`, 私钥更新为仓库 secret.
+- 本 fork 使用自有的更新签名密钥对 (Ed25519). 公钥写在 `mygo.json` 的 `updates.publicKey`; 私钥保存在仓库外 (本机为 `/root/opswright-signing/mygo-update.key`), 正式发布时由 CI 以 `MYGO_UPDATER_PRIVATE_KEY` secret 传入. 应用内自动更新只信任该私钥签名的清单, 丢失私钥会让已安装应用无法更新. 轮换或换机器: `go tool mygo keygen -o <目录>` 生成新密钥对, 把公钥写进 `mygo.json`, 私钥更新为仓库 secret. `MYGO_UPDATER_PRIVATE_KEY` 对本地构建是可选的: 不设它时 `mygo build` 只出 exe, 设了它才会额外产出签名更新包、增量包和 `update-<platform>.json` (日常构建与实测都不需要).
 
 **上游同步.** 保持 fork 的改动少而集中 (品牌、配置、必要精简), 便于合并:
 
@@ -173,8 +173,8 @@ git fetch upstream
 git merge upstream/main   # 或 git rebase upstream/main
 ```
 
-提交信息保持 conventional commits (feat/fix/chore…), 与上游一致.
+提交信息遵循 AGENTS.md 的 conventional commits 约定 (与上游一致).
 
-**CI.** 上游是私有仓库, 在 fork 上运行 Actions 消耗自己的分钟数; 纯文档改动会跳过 CI, 想彻底不跑可在 fork 的 Settings → Actions 禁用 (个人自用不需要 CI). 本 fork 的正式发布走 `release.yml`, 需要仓库 secret `MYGO_UPDATER_PRIVATE_KEY` (见 [.github/RELEASING.md](../.github/RELEASING.md)).
+**CI.** 规则与"保持绿色"的要求见 AGENTS.md 的"CI 与发布". 本机相关: 上游是私有仓库, 在 fork 上跑 Actions 消耗自己的分钟数, 纯文档改动会跳过 CI; 正式发布走 `release.yml`, 需要仓库 secret `MYGO_UPDATER_PRIVATE_KEY` (见 [.github/RELEASING.md](../.github/RELEASING.md)).
 
-**安全与文案.** 不提交任何密钥 (`*.key` 已在 .gitignore); 用户可见文案必须中英双语齐全 (仅 `en` 与 `zh-Hans`) 并重新生成 catalog (见 AGENTS.md). 构建产物 (`/build/`, `/dist/`, `.mygo/` 等) 已在 .gitignore, 输出到仓库外或用 `-o` 指定即可, 不会弄脏工作区.
+**安全与文案.** 不提交任何密钥、用户可见文案中英双语齐全并重新生成 catalog: 规则见 AGENTS.md 的"硬性约束". 构建产物 (`/build/`, `/dist/`, `.mygo/` 等) 已在 .gitignore, 输出到仓库外或用 `-o` 指定即可, 不会弄脏工作区.
