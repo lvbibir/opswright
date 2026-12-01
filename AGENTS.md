@@ -58,7 +58,7 @@
 - 应用级快捷键用 `appMods` (Ctrl+Shift), 以便终端能处理裸 Ctrl+字母。新增应用快捷键必须走 `isAppShortcut`, 让终端让出该键。
 - 在 Windows 上, 终端用 Ctrl+V 粘贴、用 Ctrl+C 复制选区。没有选区时, Ctrl+C 交给 shell。
 - 不要占用平台标准的编辑快捷键 (⌘A、⌘C、⌘V 及其等价键)。
-- 用户可以录制自己的快捷键 (`settings.Shortcuts`)。新增应用快捷键就是 `actions` (`internal/app/keymap.go`) 里的一条, 调度器、`isAppShortcut`、菜单、快捷键页面和命令面板都读它; 绝不用硬编码的 `c.Shortcut` 去占键。录制的快捷键必须带 `shortcutMods`, 只有一个例外: 标签页动作 (`selectTab1`–`selectTab9`) 可以只录成 Alt 加一个数字 (`altDigit`), 把这个键交给应用而不是 shell; 终端会丢掉该键随后打出的那个字符。它们的默认值仍留在 `appMods`。
+- 用户可以录制自己的快捷键 (`settings.Shortcuts`)。新增应用快捷键就是 `actions` (`internal/app/keymap.go`) 里的一条, 调度器、`isAppShortcut`、菜单、快捷键页面和命令面板都读它; 绝不用硬编码的 `c.Shortcut` 去占键。录制的快捷键必须带 `shortcutMods`, 少数动作的默认键除外 (`shortcutRule` 里 `tabStep`、`quickCommandsKey` 放行的那些)。
 
 ## 测试与检查
 

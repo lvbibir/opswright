@@ -3,8 +3,6 @@ package app
 import (
 	"maps"
 	"slices"
-	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/icons"
@@ -38,65 +36,9 @@ const (
 	actSessionLogs    = "sessionLogs"
 	actHistory        = "commandHistory"
 	actQuickCommands  = "quickCommands"
-	// actTab is the prefix of the actions that show the tab of their
-	// number, 1 to tabJumps; the last shows the last tab.
-	actTab          = "selectTab"
-	actCompletePath = "completePath"
-	actLock         = "lockApp"
+	actCompletePath   = "completePath"
+	actLock           = "lockApp"
 )
-
-// tabJumps is how many tabs have a shortcut of their own: the first
-// eight by their number, and the last, by the ninth.
-const tabJumps = 9
-
-// tabActions are the actions showing a tab by its number.
-func tabActions() []action {
-	out := make([]action, 0, tabJumps)
-	for n := 1; n <= tabJumps; n++ {
-		label := func(m locales.Messages) string { return m.GoToTab(strconv.Itoa(n)) }
-		if n == tabJumps {
-			label = locales.Messages.GoToLastTab
-		}
-		out = append(out, action{actTab + strconv.Itoa(n), label, icons.OpenInTab, keymap.Combo{Mods: appMods, Key: ui.Key0 + ui.Key(n)}, false})
-	}
-	return out
-}
-
-// tabOfNumber is the place among count tabs of the one the shortcut of
-// number n shows: the n-th, the last for tabJumps; -1 for none.
-func tabOfNumber(n, count int) int {
-	switch {
-	case n < 1 || n > tabJumps || count == 0:
-		return -1
-	case n == tabJumps:
-		return count - 1
-	case n > count:
-		return -1
-	}
-	return n - 1
-}
-
-// tabNumber is the number of the tab action id shows, 0 for another.
-func tabNumber(id string) int {
-	s, ok := strings.CutPrefix(id, actTab)
-	if !ok {
-		return 0
-	}
-	n, err := strconv.Atoi(s)
-	if err != nil || n < 1 || n > tabJumps {
-		return 0
-	}
-	return n
-}
-
-// selectTabNumber shows the tab of number n (tabOfNumber), if there is one.
-func (a *App) selectTabNumber(n int) {
-	i := tabOfNumber(n, len(a.ws.Tabs))
-	if i < 0 {
-		return
-	}
-	a.showWorkspaceTab(i)
-}
 
 // stepTabNumber shows the tab d after the one shown, d before it for a
 // negative d, around the ends, as Ctrl+Tab and Ctrl+Shift+Tab step.
@@ -128,7 +70,7 @@ type action struct {
 
 // actions are the actions with a shortcut, in the order the settings
 // list them.
-var actions = append([]action{
+var actions = []action{
 	{actCommandPalette, locales.Messages.CommandPalette, icons.Command, keymap.Combo{Mods: aiMods, Key: ui.KeyP}, false},
 	{actQuickConnect, locales.Messages.QuickConnect, icons.Quick, keymap.Combo{Mods: appMods, Key: ui.KeyK}, false},
 	{actNewTab, locales.Messages.NewTab, icons.Add, keymap.Combo{Mods: appMods, Key: ui.KeyT}, false},
@@ -153,7 +95,7 @@ var actions = append([]action{
 	{actQuickCommands, locales.Messages.QuickCommands, icons.API, keymap.Combo{Mods: ui.Ctrl, Key: ui.KeyM}, false},
 	{actCompletePath, locales.Messages.CompletePath, icons.PathList, keymap.Combo{Mods: appMods, Key: ui.KeyJ}, false},
 	{actLock, locales.Messages.AppLockAction, icons.Lock, keymap.Combo{Mods: appMods, Key: ui.KeyY}, false},
-}, tabActions()...)
+}
 
 // actionOf is the action with id.
 func actionOf(id string) (action, bool) {
@@ -228,14 +170,6 @@ func shortcutMods(editor bool) ui.Modifiers {
 	return ui.Ctrl | ui.Shift
 }
 
-// altDigit reports a shortcut of a tab action that may go without the
-// window's modifiers: Alt and a digit alone, as other terminals switch
-// tabs. Recording it gives the shell's Alt and that digit (readline's
-// digit argument) to the app.
-func altDigit(ac action, k keymap.Combo) bool {
-	return tabNumber(ac.id) > 0 && k.Mods == ui.Alt && k.Key >= ui.Key0 && k.Key <= ui.Key9
-}
-
 // quickCommandsKey reports the shortcut of the quick commands action that
 // may go without the window's modifiers: Ctrl+M, its default, which the
 // terminal gives up for the redundant Enter it already sends. Every other
@@ -277,8 +211,6 @@ func shortcutRule(ac action, k keymap.Combo) rule {
 		return ruleOK
 	case !keymap.Bindable(k.Key):
 		return ruleKey
-	case altDigit(ac, k):
-		return ruleOK
 	case tabStep(ac, k):
 		return ruleOK
 	case quickCommandsKey(ac, k):
@@ -298,11 +230,7 @@ func (a *App) shortcutProblem(m locales.Messages, id string, k keymap.Combo) str
 	case ruleKey:
 		return m.ShortcutKeyInvalid()
 	case ruleMods:
-		mods := shortcutText(shortcutMods(ac.editor), 0)
-		if tabNumber(id) > 0 {
-			return m.ShortcutNeedsModsOrAlt(mods, shortcutText(ui.Alt, 0))
-		}
-		return m.ShortcutNeedsMods(mods)
+		return m.ShortcutNeedsMods(shortcutText(shortcutMods(ac.editor), 0))
 	case ruleReserved:
 		return m.ShortcutReserved(shortcutText(k.Mods, k.Key))
 	}
@@ -347,24 +275,6 @@ func (a *App) shortcuts(c *ui.Context) {
 			a.runAction(ac.id)
 		}
 	}
-}
-
-// altTabKey runs the tab action recorded as Alt and the digit of ev, a
-// key down the terminal got, and reports whether there was one. The
-// terminal takes such a key as it comes rather than leave it to the
-// window's shortcuts: Windows looks for a menu of an Alt and a character
-// no one took, and sounds its alert for none.
-func (a *App) altTabKey(ev ui.InputEvent) bool {
-	if ev.Kind != ui.InputKeyDown || ev.Mods != ui.Alt {
-		return false
-	}
-	for _, ac := range actions {
-		if k := a.keyOf(ac.id); altDigit(ac, k) && k.Key == ev.Key {
-			a.runAction(ac.id)
-			return true
-		}
-	}
-	return false
 }
 
 // runAction runs the main window's action id, by its shortcut or from
@@ -431,9 +341,5 @@ func (a *App) runAction(id string) {
 		a.openQuickCommands()
 	case actCompletePath:
 		a.askPathList()
-	default:
-		if n := tabNumber(id); n > 0 {
-			a.selectTabNumber(n)
-		}
 	}
 }

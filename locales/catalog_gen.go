@@ -15574,18 +15574,6 @@ func (msgs Messages) ShortcutNeedsMods(mods string) string {
 	return Catalog.Format(msgs.locale, "shortcutNeedsMods", map[string]any{"mods": mods})
 }
 
-// ShortcutNeedsModsOrAlt says "The shortcut must hold {mods}, or be {alt} and a number, so other keys reach the shell."
-// in the language the app shows.
-func ShortcutNeedsModsOrAlt(mods string, alt string) string {
-	return In(i18n.Locale()).ShortcutNeedsModsOrAlt(mods, alt)
-}
-
-// ShortcutNeedsModsOrAlt says "The shortcut must hold {mods}, or be {alt} and a number, so other keys reach the shell."
-// in the language of msgs.
-func (msgs Messages) ShortcutNeedsModsOrAlt(mods string, alt string) string {
-	return Catalog.Format(msgs.locale, "shortcutNeedsModsOrAlt", map[string]any{"mods": mods, "alt": alt})
-}
-
 // ShortcutReserved says "{keys} belongs to the system or to editing text."
 // in the language the app shows.
 func ShortcutReserved(keys string) string { return In(i18n.Locale()).ShortcutReserved(keys) }
@@ -15978,26 +15966,6 @@ func TabColorNone() string { return In(i18n.Locale()).TabColorNone() }
 // in the language of msgs.
 func (msgs Messages) TabColorNone() string {
 	return Catalog.Format(msgs.locale, "tabColorNone", nil)
-}
-
-// GoToTab says "Go to Tab {n}"
-// in the language the app shows.
-func GoToTab(n string) string { return In(i18n.Locale()).GoToTab(n) }
-
-// GoToTab says "Go to Tab {n}"
-// in the language of msgs.
-func (msgs Messages) GoToTab(n string) string {
-	return Catalog.Format(msgs.locale, "goToTab", map[string]any{"n": n})
-}
-
-// GoToLastTab says "Go to Last Tab"
-// in the language the app shows.
-func GoToLastTab() string { return In(i18n.Locale()).GoToLastTab() }
-
-// GoToLastTab says "Go to Last Tab"
-// in the language of msgs.
-func (msgs Messages) GoToLastTab() string {
-	return Catalog.Format(msgs.locale, "goToLastTab", nil)
 }
 
 // TabTitleSource says "Tab titles"

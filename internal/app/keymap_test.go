@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/keymap"
 	"github.com/lvbibir/opswright/internal/layout"
-	"github.com/lvbibir/opswright/internal/vt"
 	"github.com/lvbibir/opswright/locales"
 )
 
@@ -17,7 +16,6 @@ func TestShortcutRule(t *testing.T) {
 	save, _ := actionOf(actSaveFile)
 	stop, _ := actionOf(actStopAI)
 	qcmd, _ := actionOf(actQuickCommands)
-	tab1, _ := actionOf(actTab + "1")
 	next, _ := actionOf(actNextTab)
 	prev, _ := actionOf(actPrevTab)
 	k := func(m ui.Modifiers, key ui.Key) keymap.Combo { return keymap.Combo{Mods: m, Key: key} }
@@ -35,13 +33,6 @@ func TestShortcutRule(t *testing.T) {
 		{save, k(ui.Ctrl, ui.KeyV), ruleReserved},
 		// Its own default always may, as Ctrl+. stops the AI.
 		{stop, stop.def, ruleOK},
-		// A tab's may be Alt and a digit alone, as other terminals have it.
-		{tab1, k(ui.Alt, ui.Key1), ruleOK},
-		{tab1, k(ui.Alt, ui.Key9), ruleOK},
-		{tab1, k(ui.Alt|ui.Shift, ui.Key1), ruleMods},
-		{tab1, k(ui.Alt, ui.KeyA), ruleMods},
-		{tab1, k(ui.Ctrl, ui.Key1), ruleMods},
-		{quick, k(ui.Alt, ui.Key1), ruleMods},
 		// The tab-cycling actions may step with Ctrl+Tab, as the editor's
 		// do; no other action takes that key from the shell.
 		{next, k(ui.Ctrl, ui.KeyTab), ruleOK},
@@ -49,7 +40,6 @@ func TestShortcutRule(t *testing.T) {
 		{prev, k(ui.Ctrl|ui.Shift, ui.KeyTab), ruleOK},
 		{prev, k(ui.Ctrl|ui.Alt, ui.KeyTab), ruleMods},
 		{quick, k(ui.Ctrl, ui.KeyTab), ruleMods},
-		{tab1, k(ui.Ctrl, ui.KeyTab), ruleMods},
 		// Quick commands may take Ctrl+M, its default, which no other
 		// action may: the terminal keeps the rest of plain Ctrl.
 		{qcmd, qcmd.def, ruleOK},
@@ -86,49 +76,7 @@ func TestRecordedAppShortcut(t *testing.T) {
 	}
 }
 
-// TestAltDigitTab leaves a tab's recorded Alt and digit to the app, and
-// drops the text the key types after it, while the shell keeps Alt and
-// the other digits.
-func TestAltDigitTab(t *testing.T) {
-	custom := map[string]string{actTab + "1": "alt+1"}
-	if shortcutOf(custom, actTab+"1") != (keymap.Combo{Mods: ui.Alt, Key: ui.Key1}) || !isAppShortcut(custom, ui.Key1, ui.Alt) {
-		t.Fatal("the recorded Alt+1 must switch the tab")
-	}
-	if isAppShortcut(custom, ui.Key2, ui.Alt) {
-		t.Error("an unrecorded Alt+2 must reach the shell")
-	}
-	if bad := map[string]string{actQuickConnect: "alt+1"}; isAppShortcut(bad, ui.Key1, ui.Alt) {
-		t.Error("only a tab's shortcut may be Alt and a digit alone")
-	}
-
-	var sent []byte
-	tv := newTermView(recordTarget{term: vt.New(20, 4), out: &sent}, 13)
-	tv.shortcuts = custom
-	down := ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.Key1, Mods: ui.Alt}
-	// The window's shortcut takes the key before the terminal gets it;
-	// the terminal sees it go by.
-	tv.appKey(down)
-	tv.input(ui.InputEvent{Kind: ui.InputText, Text: "¡"}, nil)
-	tv.input(ui.InputEvent{Kind: ui.InputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
-	// Delivered to the terminal, it gives the key back to the app.
-	if tv.input(down, nil) {
-		t.Error("the terminal must leave the shortcut to the app")
-	}
-	tv.input(ui.InputEvent{Kind: ui.InputText, Text: "¡"}, nil)
-	tv.input(ui.InputEvent{Kind: ui.InputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
-	if len(sent) != 0 {
-		t.Errorf("sent %q, want nothing", sent)
-	}
-	// Where no text follows, the key's release ends it: the next text
-	// is typed.
-	tv.appKey(down)
-	tv.input(ui.InputEvent{Kind: ui.InputKeyUp, Key: ui.Key1, Mods: ui.Alt}, nil)
-	tv.input(ui.InputEvent{Kind: ui.InputText, Text: "x"}, nil)
-	if string(sent) != "x" {
-		t.Errorf("sent %q, want %q", sent, "x")
-	}
-}
-
+// TestRecordShortcut records a shortcut from the shortcuts page.
 func TestRecordShortcut(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1200, 1400)
