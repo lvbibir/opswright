@@ -18,7 +18,9 @@ import (
 
 // dragSession is a pane, terminal or files, dragged by its tab or its
 // header; Tab is the tab's ID when it is dragged by its tab, which moves
-// the tab when it is dropped on another, 0 by its header.
+// the tab when it is dropped on another, 0 by its header, which moves the
+// pane on to another pane's edge or, dropped on the tab strip, out into a
+// tab of its own (detachTab).
 type dragSession struct{ ID, Tab int }
 
 // paneDrop is what a pane takes dropped: a dragSession or a dragHost.

@@ -91,7 +91,9 @@ func tabWheelStep(rest, d float32, precise bool) (int, float32) {
 // comes, a tip of where its panes are. The tabs that do not fit go in the
 // popover of a button after them, and the button for a new tab follows;
 // the wheel, or a touchpad either way, moves along them, and the active
-// one comes back into view once another is chosen.
+// one comes back into view once another is chosen. A tab dragged on to
+// another goes where it was dropped; a pane dragged up by its header on to
+// the strip, where no tab stands, leaves its tab for one of its own.
 func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	area := ui.Row(c.Key("tabarea")).Grow(1).Shrink(1).MinWidth(0).FillHeight().Gap(tabGap).AlignItems(ui.End).ClipX()
 	active := -1
@@ -136,13 +138,16 @@ func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	// Read when the tabs paint, once all have been built.
 	hovered := make([]bool, len(shown))
 	fill := a.contentFill(tok.Canvas, true)
+	// The row of tabs, for the space left beside it where a pane dragged
+	// up would land as a tab of its own.
+	var track ui.Element
 	area.Children(func() {
 		if len(shown) > 0 {
 			lead := float32(tabInset)
 			if !a.sidebarHidden() {
 				lead = 0 // the first tab stands on the sidebar's separator
 			}
-			track := ui.Row(c.Key("tabs")).Shrink(1).MinWidth(0).Height(tabHeight).Padding(0, tabInset, 0, lead).Gap(tabGap).AlignItems(ui.End)
+			track = ui.Row(c.Key("tabs")).Shrink(1).MinWidth(0).Height(tabHeight).Padding(0, tabInset, 0, lead).Gap(tabGap).AlignItems(ui.End)
 			track.Children(func() {
 				for j, t := range shown {
 					i := start + j
@@ -163,6 +168,34 @@ func (a *App) tabs(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 			}
 		})
 	})
+	a.stripDrops(c, area, track, tok)
+}
+
+// stripDrops makes the strip take a pane dragged up by its header: let go
+// beside the tabs, where none stands, and the pane leaves its tab for one
+// of its own, at the end of them. While one is dragged over, an accent
+// line marks the place, as between two tabs. track is the row of tabs,
+// whose end the new one takes.
+func (a *App) stripDrops(c *ui.Context, area, track ui.Element, tok theme.Tokens) {
+	s, over := ui.DragOver[dragSession](area)
+	if over && s.Tab == 0 && a.canDetach(s.ID) {
+		b := track.Bounds()
+		area.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if b.W <= 0 {
+				return // the row of tabs is not laid out: nothing to stand beside
+			}
+			x := b.X + b.W - tabInset
+			if x >= r.X+r.W {
+				return // the tabs take the whole strip: no room for one more
+			}
+			tabDropLine(p, x, b.Y, max(bandHeight(c)-tabHeight, 0), tok)
+		})
+	}
+	// The strip is no tab: a tab dragged by its chip goes where another
+	// tab is (tabDrops), and one let go on the strip beside them stays put.
+	if s, ok := ui.Drop[dragSession](area); ok && s.Tab == 0 {
+		a.detachTab(c, s.ID, nil, false)
+	}
 }
 
 // newTabButton is the "+" after the tabs, whose drop-down opens a new
@@ -337,26 +370,73 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 
 // tabDrops makes the tab t, whose chip it is, take another tab dropped on
 // it, which goes before t or after it as the pointer is over t's first half
-// or its second; while one is dragged over, an accent line shows where. It
-// reports whether one is.
+// or its second, and a pane dropped on it by its header, which leaves its
+// tab for one of its own just there (detachTab); while one is dragged over,
+// an accent line shows where. It reports whether one is.
 func (a *App) tabDrops(c *ui.Context, chip ui.Element, t *layout.Tab, tok theme.Tokens, foot float32) bool {
 	x, _, _ := chip.PointerPosition()
 	after := x >= chip.Bounds().W/2
 	s, over := ui.DragOver[dragSession](chip)
-	over = over && s.Tab != 0 && s.Tab != t.ID
+	over = over && s.Tab != t.ID
 	if over {
 		chip.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if after {
 				r.X += r.W - 2
 			}
-			p.Fill(ui.Rect{X: r.X, Y: r.Y + 6, W: 2, H: r.H - foot - 12}, tok.Accent, 1)
+			tabDropLine(p, r.X, r.Y, foot, tok)
 		})
 	}
-	if s, ok := ui.Drop[dragSession](chip); ok && s.Tab != 0 && a.ws.MoveTab(s.Tab, t.ID, after) {
-		a.saveLayout()
-		c.Invalidate()
+	if s, ok := ui.Drop[dragSession](chip); ok {
+		switch {
+		case s.Tab != 0:
+			if a.ws.MoveTab(s.Tab, t.ID, after) {
+				a.saveLayout()
+				c.Invalidate()
+			}
+		case s.Tab == 0:
+			a.detachTab(c, s.ID, t, after)
+		}
 	}
 	return over
+}
+
+// canDetach reports whether the pane of item id can leave its tab for one
+// of its own: it is one of several.
+func (a *App) canDetach(id int) bool {
+	t, p := a.ws.Locate(id)
+	return t != nil && t.Root != p
+}
+
+// detachTab gives the pane of item id a tab of its own: let go on the
+// strip (t nil) it takes the end of the tabs, on the tab t just before or
+// after it, where it was dropped. A pane alone in its tab is that tab,
+// which goes there instead. Nothing happens when it is already where it
+// would land.
+func (a *App) detachTab(c *ui.Context, id int, t *layout.Tab, after bool) {
+	from, _ := a.ws.Locate(id)
+	if from == nil { // gone since it was dragged
+		return
+	}
+	tab := from
+	if a.ws.Detach(id) { // one of several: it leaves for a tab of its own
+		tab, _ = a.ws.Locate(id)
+	}
+	switch {
+	case t == nil && tab == from:
+		return // alone, it is already a tab of its own
+	case t != nil && !a.ws.MoveTab(tab.ID, t.ID, after):
+		return // already where it was dropped
+	}
+	a.focusReq = id
+	a.saveLayout()
+	c.Invalidate()
+}
+
+// tabDropLine draws on a row of tabs at y, starting at x, the accent line
+// marking where a tab let go there would land: between two tabs, or, past
+// the last, the place of one more, clear of their rounded feet.
+func tabDropLine(p *ui.Painter, x, y, foot float32, tok theme.Tokens) {
+	p.Fill(ui.Rect{X: x, Y: y + 6, W: 2, H: tabHeight - foot - 12}, tok.Accent, 1)
 }
 
 // tabEdge draws the active tab in r into the content below it: its flare,
