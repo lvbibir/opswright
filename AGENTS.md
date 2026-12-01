@@ -88,7 +88,7 @@ go tool mygo build \
 ## 提交
 
 - 每次提交都走 git-commit skill: 暂存这次逻辑改动, 再由它读 diff 推导出 conventional 类型、scope 和描述。绝不凭对改动的记忆手写提交信息。
-- 提交信息用中文: 描述和正文是中文, conventional-commit 关键字和代码区域 scope 保持英文, 例如 `feat(shortcuts): 标签切换快捷键可录制为 Alt/⌥ 加数字`。git-cliff 按该关键字分组发布说明 (`cliff.toml`), 所以前缀本身从不翻译。
+- 提交信息用中文: 描述和正文是中文, conventional-commit 关键字和代码区域 scope 保持英文, 例如 `feat(broadcast): 同步键盘输入时快捷指令也发往其他终端`。git-cliff 按该关键字分组发布说明 (`cliff.toml`), 所以前缀本身从不翻译。
 - 一次提交一个逻辑改动。`bump.sh` 的发布提交保持它精确的英文措辞 (`chore(release): bump version to <x.y.z>`): `cliff.toml` 按该模式跳过它, 翻译过的版本会漏进发布说明。
 
 ## CI 与发布
