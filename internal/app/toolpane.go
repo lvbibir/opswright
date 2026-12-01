@@ -137,12 +137,7 @@ func (a *App) ToggleTool(k layout.Kind) {
 		a.saveLayout()
 		return
 	}
-	if k == layout.Logs {
-		a.listLogs()
-	}
-	a.nextConn++
-	c := &conn{id: a.nextConn, kind: k}
-	a.conns[c.id] = c
+	c := a.newToolPane(k)
 	if t == nil || !a.ws.Place(c.item(), at, layout.Right) {
 		a.ws.Open(c.item())
 	} else {
@@ -152,6 +147,18 @@ func (a *App) ToggleTool(k layout.Kind) {
 	a.focusReq = c.id
 	a.page = pageWorkspace
 	a.saveLayout()
+}
+
+// newToolPane opens the connection of tool pane k, which is not placed in
+// a pane yet.
+func (a *App) newToolPane(k layout.Kind) *conn {
+	if k == layout.Logs {
+		a.listLogs()
+	}
+	a.nextConn++
+	c := &conn{id: a.nextConn, kind: k}
+	a.conns[c.id] = c
+	return c
 }
 
 // railPane reports whether the rail opens panes of kind k: the tool

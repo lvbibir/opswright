@@ -11,32 +11,15 @@ func (a *App) MergeAllTabs() {
 	if !a.canMergeTabs() {
 		return
 	}
-	existing := a.toolPane(layout.Broadcast) != nil
-	item := a.broadcastPaneItem()
-	t := a.ws.MergeSessions(item)
-	if t == nil {
-		if !existing {
-			delete(a.conns, item.ID) // opened for nothing
-		}
-		return
+	bc := a.toolPane(layout.Broadcast)
+	if bc == nil {
+		bc = a.newToolPane(layout.Broadcast)
 	}
+	a.ws.MergeSessions(bc.item()) // the merged tab focuses a terminal, so the broadcast pane keeps none
 	a.page = pageWorkspace
-	a.settleFocus(t)
-	a.focusReq = item.ID // the broadcast pane takes the keyboard
+	a.focusReq = bc.id // the broadcast pane takes the keyboard
 	a.saveLayout()
 	a.invalidate()
-}
-
-// broadcastPaneItem is the broadcast pane's item, opening its connection
-// when the pane is not open.
-func (a *App) broadcastPaneItem() layout.Item {
-	if c := a.toolPane(layout.Broadcast); c != nil {
-		return c.item()
-	}
-	a.nextConn++
-	c := &conn{id: a.nextConn, kind: layout.Broadcast}
-	a.conns[c.id] = c
-	return c.item()
 }
 
 // canMergeTabs reports whether there is a terminal in more than one tab to

@@ -461,18 +461,25 @@ func (w *Workspace) Detach(id int) bool {
 // whatever that tab keeps. It returns the merged tab, nil when fewer than
 // two terminals could be gathered.
 func (w *Workspace) MergeSessions(extra ...Item) *Tab {
+	n := 0
+	for _, t := range w.Tabs {
+		n += t.Count(Terminal)
+	}
+	if n < 2 {
+		return nil
+	}
 	taken := make(map[int]bool, len(extra))
 	for _, it := range extra {
 		taken[it.ID] = true
 	}
 	var terms, pulled []*Node
-	host, at := -1, 0
+	at := -1
 	var kept []*Tab
-	for i, t := range w.Tabs {
+	for _, t := range w.Tabs {
 		before := len(terms)
 		root := stripCells(t.Root, taken, &terms, &pulled)
-		if len(terms) > before && host < 0 {
-			host, at = i, len(kept)
+		if at < 0 && len(terms) > before {
+			at = len(kept) // the merged tab takes this tab's place
 		}
 		if root == nil {
 			continue
@@ -483,10 +490,6 @@ func (w *Workspace) MergeSessions(extra ...Item) *Tab {
 		}
 		kept = append(kept, nt)
 	}
-	if len(terms) < 2 {
-		return nil
-	}
-	cells := terms
 	for _, it := range extra {
 		var node *Node
 		for j, n := range pulled {
@@ -499,9 +502,9 @@ func (w *Workspace) MergeSessions(extra ...Item) *Tab {
 		if node == nil {
 			node = &Node{ID: w.id(), Item: it}
 		}
-		cells = append(cells, node)
+		terms = append(terms, node)
 	}
-	g := &Tab{ID: w.id(), Root: w.grid(cells), Focus: terms[0].ID}
+	g := &Tab{ID: w.id(), Root: w.grid(terms), Focus: terms[0].ID}
 	w.Tabs = slices.Insert(kept, at, g)
 	w.Active = at
 	return g
@@ -540,7 +543,7 @@ func stripCells(n *Node, taken map[int]bool, terms, pulled *[]*Node) *Node {
 // grid lays cells out in a grid, row by row and as near square as it
 // goes, and returns its root.
 func (w *Workspace) grid(cells []*Node) *Node {
-	cols := max(int(math.Ceil(math.Sqrt(float64(len(cells))))), 1)
+	cols := int(math.Ceil(math.Sqrt(float64(len(cells)))))
 	var rows []*Node
 	for i := 0; i < len(cells); i += cols {
 		row := cells[i]

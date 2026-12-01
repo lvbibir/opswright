@@ -193,12 +193,7 @@ func (a *App) restoreLayoutNode(n *nodeSnap, mapping map[int]*layout.Node, links
 			*skipped = true
 			return nil
 		}
-		if k == layout.Logs {
-			a.listLogs()
-		}
-		a.nextConn++
-		c := &conn{id: a.nextConn, kind: k}
-		a.conns[c.id] = c
+		c := a.newToolPane(k)
 		p := &layout.Node{ID: a.ws.FreshID(), Item: c.item()}
 		mapping[n.ID] = p
 		return p
