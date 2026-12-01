@@ -132,7 +132,6 @@ var (
 	Sent         = load("arrow-up-line")
 	Received     = load("arrow-down-line")
 	Uptime       = load("time-line")
-	Load         = load("speed-up-line")
 	Hide         = load("eye-off-line")
 	Transfers    = Network
 	Relay        = Forward // a copy from one server straight to another

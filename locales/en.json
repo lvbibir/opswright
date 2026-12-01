@@ -1060,6 +1060,7 @@
   "barSwap": "Swap",
   "barDisk": "Disk",
   "barLoad": "Load",
+  "barLoadPoints": "{value} pts",
   "barGPU": "GPU",
   "metricsMore": "More metrics",
   "aiCommandOutputLimit": "Command output limit exceeded; execution cancelled and output truncated",
