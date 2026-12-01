@@ -912,6 +912,8 @@
   "closeHostTabs": "Close All Tabs of This Host",
   "closeOtherHostTabs": "Close Tabs of Other Hosts",
   "closeAllTabs": "Close All Tabs",
+  "mergeAllTabs": "Merge All Tabs",
+  "splitTab": "Split Tab into Tabs",
   "processUsage": "Process Usage",
   "colProcess": "Process",
   "colMemory": "Memory",

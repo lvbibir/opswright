@@ -92,6 +92,12 @@ func (a *App) paletteItems(m locales.Messages, tok theme.Tokens) []paletteItem {
 				also: en.LocalTerminalWith(sh.Name), run: func() { a.openLocal(m, sh.ID, false) }})
 		}
 	}
+	if a.canMergeTabs() {
+		cmd("mergetabs", icons.MergeTabs, locales.Messages.MergeAllTabs, a.MergeAllTabs)
+	}
+	if a.canSplitTab() {
+		cmd("splittab", icons.SplitTab, locales.Messages.SplitTab, a.SplitCurrentTab)
+	}
 	if a.store.Len() > 0 {
 		cmd("newfwd", icons.Forward, locales.Messages.NewForwardMenu, func() { a.openFwdForm(m, nil, a.selectedHost()) })
 	}

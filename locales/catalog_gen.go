@@ -9220,6 +9220,26 @@ func (msgs Messages) CloseAllTabs() string {
 	return Catalog.Format(msgs.locale, "closeAllTabs", nil)
 }
 
+// MergeAllTabs says "Merge All Tabs"
+// in the language the app shows.
+func MergeAllTabs() string { return In(i18n.Locale()).MergeAllTabs() }
+
+// MergeAllTabs says "Merge All Tabs"
+// in the language of msgs.
+func (msgs Messages) MergeAllTabs() string {
+	return Catalog.Format(msgs.locale, "mergeAllTabs", nil)
+}
+
+// SplitTab says "Split Tab into Tabs"
+// in the language the app shows.
+func SplitTab() string { return In(i18n.Locale()).SplitTab() }
+
+// SplitTab says "Split Tab into Tabs"
+// in the language of msgs.
+func (msgs Messages) SplitTab() string {
+	return Catalog.Format(msgs.locale, "splitTab", nil)
+}
+
 // ProcessUsage says "Process Usage"
 // in the language the app shows.
 func ProcessUsage() string { return In(i18n.Locale()).ProcessUsage() }

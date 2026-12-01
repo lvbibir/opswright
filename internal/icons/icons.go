@@ -198,6 +198,10 @@ var (
 	ModeAsk    = InstallKey
 	ModeReview = load("eye-line")
 	ModeFull   = load("lock-unlock-line")
+	// MergeTabs gathers every tab into one, SplitTab spreads the current
+	// tab's panes out into tabs of their own.
+	MergeTabs = load("merge-cells-horizontal")
+	SplitTab  = load("split-cells-horizontal")
 )
 
 // Cloud backup: the section, backing up to a place, restoring from it,

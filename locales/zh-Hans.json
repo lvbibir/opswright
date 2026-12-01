@@ -912,6 +912,8 @@
   "closeHostTabs": "关闭此主机的所有标签页",
   "closeOtherHostTabs": "关闭其他主机的标签页",
   "closeAllTabs": "关闭所有标签页",
+  "mergeAllTabs": "合并所有标签页",
+  "splitTab": "拆分当前标签页",
   "processUsage": "占用",
   "colProcess": "进程",
   "colMemory": "内存",

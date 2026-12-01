@@ -110,6 +110,12 @@ func (a *App) statusCounts(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 func (a *App) statusActions(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	ui.Row(c.Key("actions")).Shrink(0).Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
 		a.outputEncodingChip(c, m)
+		if (IconButton{Icon: icons.MergeTabs, Label: m.MergeAllTabs(), Size: Small, Disabled: !a.canMergeTabs()}).Clicked(c, "mergetabs") {
+			a.MergeAllTabs()
+		}
+		if (IconButton{Icon: icons.SplitTab, Label: m.SplitTab(), Size: Small, Disabled: !a.canSplitTab()}).Clicked(c, "splittab") {
+			a.SplitCurrentTab()
+		}
 		if (IconButton{Icon: icons.LocalShell, Label: m.LocalTerminal(), Size: Small}).Clicked(c, "localterm") {
 			a.openLocal(m, "", true)
 		}

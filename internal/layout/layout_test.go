@@ -353,3 +353,113 @@ func TestReplaceKeepsThePane(t *testing.T) {
 		t.Fatal("replaced a missing item, or with one already shown")
 	}
 }
+
+func TestMergeAll(t *testing.T) {
+	w := New()
+	if w.MergeAll() {
+		t.Fatal("merged an empty workspace")
+	}
+	w.Open(T(1))
+	if w.MergeAll() {
+		t.Fatal("merged a single tab")
+	}
+	w.Open(T(2))
+	w.Open(T(3))
+	w.Tabs[0].Title, w.Tabs[0].Color = "work", "blue"
+	if !w.MergeAll() {
+		t.Fatal("no merge")
+	}
+	if len(w.Tabs) != 1 || w.Active != 0 {
+		t.Fatalf("%d tabs, active %d", len(w.Tabs), w.Active)
+	}
+	tab := w.Tabs[0]
+	if got := shape(tab.Root); got != "((1|2)/3)" {
+		t.Errorf("shape %s", got)
+	}
+	if tab.Title != "work" || tab.Color != "blue" || tab.Focused().ID != 1 {
+		t.Errorf("title %q color %q focus %d", tab.Title, tab.Color, tab.Focused().ID)
+	}
+	if got := w.Items(); !slices.Equal(got, []Item{T(1), T(2), T(3)}) {
+		t.Errorf("items %v", got)
+	}
+}
+
+func TestMergeAllGrid(t *testing.T) {
+	for _, tc := range []struct {
+		n     int
+		shape string
+	}{
+		{2, "(1|2)"},
+		{4, "((1|2)/(3|4))"},
+		{5, "(((1|2)|3)/(4|5))"},
+		{9, "((((1|2)|3)/((4|5)|6))/((7|8)|9))"},
+	} {
+		w := New()
+		for i := 1; i <= tc.n; i++ {
+			w.Open(T(i))
+		}
+		w.MergeAll()
+		if got := shape(w.Tabs[0].Root); got != tc.shape {
+			t.Errorf("%d tabs: %s, want %s", tc.n, got, tc.shape)
+		}
+	}
+}
+
+func TestSplitTab(t *testing.T) {
+	w, tab := three()
+	if !w.SplitTab(tab.ID) {
+		t.Fatal("no split")
+	}
+	if len(w.Tabs) != 3 || w.Active != 0 {
+		t.Fatalf("%d tabs, active %d", len(w.Tabs), w.Active)
+	}
+	for i, want := range []int{1, 2, 3} {
+		if !w.Tabs[i].Root.Leaf() || w.Tabs[i].Focused().ID != want {
+			t.Errorf("tab %d: %s focus %d", i, shape(w.Tabs[i].Root), w.Tabs[i].Focused().ID)
+		}
+	}
+	// Each pane is a tab of its own now: nothing left to split.
+	if w.SplitTab(w.Tabs[0].ID) || w.SplitTab(9999) {
+		t.Error("split a tab that has one pane, or one that is gone")
+	}
+}
+
+func TestSplitIsTheReverseOfMerge(t *testing.T) {
+	w := New()
+	w.Open(T(1))
+	w.Open(T(2))
+	w.SplitFocused(Row, T(3)) // tab 2 holds a split of 2 and 3
+	if !w.MergeAll() {
+		t.Fatal("no merge")
+	}
+	merged := w.Tabs[0].ID
+	if !w.SplitTab(merged) || len(w.Tabs) != 3 {
+		t.Fatalf("%d tabs", len(w.Tabs))
+	}
+	if got := []int{w.Tabs[0].Focused().ID, w.Tabs[1].Focused().ID, w.Tabs[2].Focused().ID}; !slices.Equal(got, []int{1, 2, 3}) {
+		t.Errorf("tabs %v", got)
+	}
+	for i, n := range []int{1, 1, 1} {
+		if got := len(w.Tabs[i].Panes()); got != n {
+			t.Errorf("tab %d has %d panes", i, got)
+		}
+	}
+}
+
+func TestActiveFollowsSplit(t *testing.T) {
+	w := New()
+	w.Open(T(1))
+	w.SplitFocused(Row, T(2)) // tab 0 holds 1 | 2
+	w.Open(T(3))              // tab 1 holds 3, and is shown
+	if w.Active != 1 {
+		t.Fatalf("active %d", w.Active)
+	}
+	// Splitting the tab before the shown one inserts two tabs and keeps
+	// the shown one shown.
+	if !w.SplitTab(w.Tabs[0].ID) || len(w.Tabs) != 3 {
+		t.Fatalf("%d tabs", len(w.Tabs))
+	}
+	if w.ActiveTab().Focused().ID != 3 {
+		t.Errorf("active tab shows %d", w.ActiveTab().Focused().ID)
+	}
+}

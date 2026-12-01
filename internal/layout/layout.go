@@ -9,7 +9,10 @@
 // out of its old pane. Item IDs are unique across kinds.
 package layout
 
-import "slices"
+import (
+	"math"
+	"slices"
+)
 
 // Kind is what a pane shows.
 type Kind int
@@ -446,6 +449,72 @@ func (w *Workspace) Detach(id int) bool {
 	item := p.Item
 	w.remove(t, p)
 	w.Open(item)
+	return true
+}
+
+// MergeAll combines every tab into one, the tabs' panes laid out in a
+// grid in reading order, and shows it: the first tab keeps its place,
+// its name and its color. A pane of the other tabs moves into it. It
+// reports whether there was more than one tab to merge.
+func (w *Workspace) MergeAll() bool {
+	if len(w.Tabs) < 2 {
+		return false
+	}
+	cells := make([]*Node, len(w.Tabs))
+	for i, t := range w.Tabs {
+		cells[i] = t.Root
+	}
+	base := w.Tabs[0]
+	base.Root = w.grid(cells)
+	w.Tabs = w.Tabs[:1]
+	w.Active = 0
+	return true
+}
+
+// grid lays cells out in a grid, row by row and as near square as it
+// goes, and returns its root.
+func (w *Workspace) grid(cells []*Node) *Node {
+	cols := max(int(math.Ceil(math.Sqrt(float64(len(cells))))), 1)
+	var rows []*Node
+	for i := 0; i < len(cells); i += cols {
+		row := cells[i]
+		for j := i + 1; j < min(i+cols, len(cells)); j++ {
+			// Equal columns: the k cells before the new one are k of k+1.
+			k := j - i
+			row = &Node{ID: w.id(), Axis: Row, Ratio: float32(k) / float32(k+1), A: row, B: cells[j]}
+		}
+		rows = append(rows, row)
+	}
+	top := rows[0]
+	for j := 1; j < len(rows); j++ {
+		top = &Node{ID: w.id(), Axis: Column, Ratio: float32(j) / float32(j+1), A: top, B: rows[j]}
+	}
+	return top
+}
+
+// SplitTab gives each of the tab's panes but its first a tab of its own,
+// just after it, in reading order; the tab keeps its first pane, its
+// name and its color. It is the reverse of merging, and reports whether
+// the tab had more than one pane.
+func (w *Workspace) SplitTab(tabID int) bool {
+	i := slices.IndexFunc(w.Tabs, func(t *Tab) bool { return t.ID == tabID })
+	if i < 0 {
+		return false
+	}
+	t := w.Tabs[i]
+	panes := t.Panes()
+	if len(panes) < 2 {
+		return false
+	}
+	t.Root, t.Focus = panes[0], panes[0].ID
+	fresh := make([]*Tab, 0, len(panes)-1)
+	for _, p := range panes[1:] {
+		fresh = append(fresh, &Tab{ID: w.id(), Root: p, Focus: p.ID})
+	}
+	w.Tabs = slices.Insert(w.Tabs, i+1, fresh...)
+	if w.Active > i {
+		w.Active += len(fresh)
+	}
 	return true
 }
 
