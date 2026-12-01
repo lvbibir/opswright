@@ -452,23 +452,89 @@ func (w *Workspace) Detach(id int) bool {
 	return true
 }
 
-// MergeAll combines every tab into one, the tabs' panes laid out in a
-// grid in reading order, and shows it: the first tab keeps its place,
-// its name and its color. A pane of the other tabs moves into it. It
-// reports whether there was more than one tab to merge.
-func (w *Workspace) MergeAll() bool {
-	if len(w.Tabs) < 2 {
-		return false
+// MergeSessions gathers the terminal pane of every tab, and the panes of
+// extra, into one tab laid out in a grid in reading order, the terminals
+// first and the extras after them. An extra already shown is pulled out of
+// its tab; one that is not is given a pane. The panes of other kinds stay
+// in their tabs, in their order, and a tab left with none is removed. The
+// merged tab takes the place of the first tab that had a terminal, before
+// whatever that tab keeps. It returns the merged tab, nil when fewer than
+// two terminals could be gathered.
+func (w *Workspace) MergeSessions(extra ...Item) *Tab {
+	taken := make(map[int]bool, len(extra))
+	for _, it := range extra {
+		taken[it.ID] = true
 	}
-	cells := make([]*Node, len(w.Tabs))
+	var terms, pulled []*Node
+	host, at := -1, 0
+	var kept []*Tab
 	for i, t := range w.Tabs {
-		cells[i] = t.Root
+		before := len(terms)
+		root := stripCells(t.Root, taken, &terms, &pulled)
+		if len(terms) > before && host < 0 {
+			host, at = i, len(kept)
+		}
+		if root == nil {
+			continue
+		}
+		nt := &Tab{ID: t.ID, Root: root, Focus: t.Focus, Title: t.Title, Color: t.Color}
+		if nt.Pane(t.Focus) == nil {
+			nt.Focus = nt.Panes()[0].ID
+		}
+		kept = append(kept, nt)
 	}
-	base := w.Tabs[0]
-	base.Root = w.grid(cells)
-	w.Tabs = w.Tabs[:1]
-	w.Active = 0
-	return true
+	if len(terms) < 2 {
+		return nil
+	}
+	cells := terms
+	for _, it := range extra {
+		var node *Node
+		for j, n := range pulled {
+			if n.Item.ID == it.ID {
+				node = n
+				pulled = slices.Delete(pulled, j, j+1)
+				break
+			}
+		}
+		if node == nil {
+			node = &Node{ID: w.id(), Item: it}
+		}
+		cells = append(cells, node)
+	}
+	g := &Tab{ID: w.id(), Root: w.grid(cells), Focus: terms[0].ID}
+	w.Tabs = slices.Insert(kept, at, g)
+	w.Active = at
+	return g
+}
+
+// stripCells takes the terminal panes of n, and the panes of the taken
+// items, out of it, into terms and pulled, and returns what is left, nil
+// when nothing.
+func stripCells(n *Node, taken map[int]bool, terms, pulled *[]*Node) *Node {
+	if n == nil {
+		return nil
+	}
+	if n.Leaf() {
+		switch {
+		case n.Item.Kind == Terminal:
+			*terms = append(*terms, n)
+			return nil
+		case taken[n.Item.ID]:
+			*pulled = append(*pulled, n)
+			return nil
+		}
+		return n
+	}
+	a := stripCells(n.A, taken, terms, pulled)
+	b := stripCells(n.B, taken, terms, pulled)
+	switch {
+	case a == nil:
+		return b
+	case b == nil:
+		return a
+	}
+	n.A, n.B = a, b
+	return n
 }
 
 // grid lays cells out in a grid, row by row and as near square as it

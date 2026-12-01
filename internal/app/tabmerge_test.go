@@ -9,8 +9,8 @@ import (
 	"github.com/lvbibir/opswright/locales"
 )
 
-// TestMergeAllTabs: merging gathers every tab into one, laid out in a
-// grid, and only offers itself once there is more than one tab.
+// TestMergeAllTabs: merging gathers the terminals of every tab into one
+// grid and opens the broadcast pane as its last cell.
 func TestMergeAllTabs(t *testing.T) {
 	a, _ := newTestApp(t)
 	if a.canMergeTabs() {
@@ -18,7 +18,7 @@ func TestMergeAllTabs(t *testing.T) {
 	}
 	a.ws.Open(layout.Item{Kind: layout.Terminal, ID: 1})
 	if a.canMergeTabs() {
-		t.Fatal("a single tab is mergeable")
+		t.Fatal("one terminal tab is mergeable")
 	}
 	a.ws.Open(layout.Item{Kind: layout.Terminal, ID: 2})
 	a.ws.Open(layout.Item{Kind: layout.Terminal, ID: 3})
@@ -29,31 +29,55 @@ func TestMergeAllTabs(t *testing.T) {
 	if len(a.ws.Tabs) != 1 || a.ws.Active != 0 {
 		t.Fatalf("%d tabs, active %d", len(a.ws.Tabs), a.ws.Active)
 	}
-	if got := len(a.ws.Tabs[0].Panes()); got != 3 {
-		t.Fatalf("%d panes", got)
+	tab := a.ws.ActiveTab()
+	var kinds []layout.Kind
+	for _, p := range tab.Panes() {
+		kinds = append(kinds, p.Item.Kind)
 	}
-	if a.page != pageWorkspace || a.focusReq != a.ws.Tabs[0].Focused().ID {
-		t.Errorf("page %v, focusReq %d", a.page, a.focusReq)
+	want := []layout.Kind{layout.Terminal, layout.Terminal, layout.Terminal, layout.Broadcast}
+	if !slices.Equal(kinds, want) {
+		t.Fatalf("cells %v", kinds)
+	}
+	bc := a.toolPane(layout.Broadcast)
+	if bc == nil || a.focusReq != bc.id {
+		t.Fatalf("broadcast %v, focusReq %d", bc, a.focusReq)
+	}
+	if tab.Focused().Kind != layout.Terminal {
+		t.Errorf("the focus left a terminal: %v", tab.Focused())
+	}
+	if a.page != pageWorkspace {
+		t.Errorf("page %v", a.page)
 	}
 }
 
-// TestMergeAllTabsKeepsOneFilesPane: a tab holds one files pane, so two of
-// them cannot share a tab and the merge is not offered.
-func TestMergeAllTabsKeepsOneFilesPane(t *testing.T) {
+// TestMergeAllTabsLeavesOtherPanes: the panes that are not terminals stay
+// in their tabs, and a tab left with none is gone.
+func TestMergeAllTabsLeavesOtherPanes(t *testing.T) {
 	a, _ := newTestApp(t)
 	a.ws.Open(layout.Item{Kind: layout.Terminal, ID: 1})
 	a.ws.Open(layout.Item{Kind: layout.Files, ID: 2})
+	a.ws.Open(layout.Item{Kind: layout.Terminal, ID: 3})
 	if !a.canMergeTabs() {
-		t.Fatal("one files pane among the tabs blocks merging")
+		t.Fatal("two terminal tabs are not mergeable")
 	}
-	a.ws.Open(layout.Item{Kind: layout.Files, ID: 3})
-	if a.canMergeTabs() {
-		t.Fatal("two files panes are called mergeable")
-	}
-	n := len(a.ws.Tabs)
 	a.MergeAllTabs()
-	if len(a.ws.Tabs) != n {
-		t.Errorf("merged anyway: %d tabs", len(a.ws.Tabs))
+	if len(a.ws.Tabs) != 2 {
+		t.Fatalf("%d tabs", len(a.ws.Tabs))
+	}
+	grid := a.ws.ActiveTab()
+	bc := a.toolPane(layout.Broadcast)
+	if bc == nil {
+		t.Fatal("the broadcast pane did not open")
+	}
+	if got := grid.Items(); !slices.Equal(got, []layout.Item{
+		{Kind: layout.Terminal, ID: 1},
+		{Kind: layout.Terminal, ID: 3},
+		{Kind: layout.Broadcast, ID: bc.id},
+	}) {
+		t.Fatalf("merged %v", got)
+	}
+	if got := a.ws.Tabs[1].Items(); !slices.Equal(got, []layout.Item{{Kind: layout.Files, ID: 2}}) {
+		t.Errorf("leftover %v", got)
 	}
 }
 
@@ -100,9 +124,12 @@ func TestTabCommandsInPalette(t *testing.T) {
 		t.Fatal("the tab commands show with nothing to do")
 	}
 	a.ws.Open(layout.Item{Kind: layout.Terminal, ID: 1})
+	if slices.Contains(titles(), m.MergeAllTabs()) {
+		t.Error("a merge command with one terminal tab")
+	}
 	a.ws.Open(layout.Item{Kind: layout.Terminal, ID: 2})
 	if !slices.Contains(titles(), m.MergeAllTabs()) {
-		t.Error("no merge command with two tabs")
+		t.Error("no merge command with two terminal tabs")
 	}
 	if slices.Contains(titles(), m.SplitTab()) {
 		t.Error("a split command with no split tab")

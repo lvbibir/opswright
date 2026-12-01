@@ -354,37 +354,33 @@ func TestReplaceKeepsThePane(t *testing.T) {
 	}
 }
 
-func TestMergeAll(t *testing.T) {
+func TestMergeSessions(t *testing.T) {
 	w := New()
-	if w.MergeAll() {
+	if w.MergeSessions() != nil {
 		t.Fatal("merged an empty workspace")
 	}
 	w.Open(T(1))
-	if w.MergeAll() {
-		t.Fatal("merged a single tab")
+	if w.MergeSessions() != nil {
+		t.Fatal("merged a lone terminal")
 	}
 	w.Open(T(2))
 	w.Open(T(3))
-	w.Tabs[0].Title, w.Tabs[0].Color = "work", "blue"
-	if !w.MergeAll() {
-		t.Fatal("no merge")
+	tab := w.MergeSessions()
+	if tab == nil || len(w.Tabs) != 1 || w.Active != 0 {
+		t.Fatalf("%v, %d tabs, active %d", tab, len(w.Tabs), w.Active)
 	}
-	if len(w.Tabs) != 1 || w.Active != 0 {
-		t.Fatalf("%d tabs, active %d", len(w.Tabs), w.Active)
-	}
-	tab := w.Tabs[0]
 	if got := shape(tab.Root); got != "((1|2)/3)" {
 		t.Errorf("shape %s", got)
 	}
-	if tab.Title != "work" || tab.Color != "blue" || tab.Focused().ID != 1 {
-		t.Errorf("title %q color %q focus %d", tab.Title, tab.Color, tab.Focused().ID)
+	if tab.Focused().ID != 1 {
+		t.Errorf("focus %d", tab.Focused().ID)
 	}
 	if got := w.Items(); !slices.Equal(got, []Item{T(1), T(2), T(3)}) {
 		t.Errorf("items %v", got)
 	}
 }
 
-func TestMergeAllGrid(t *testing.T) {
+func TestMergeSessionsGrid(t *testing.T) {
 	for _, tc := range []struct {
 		n     int
 		shape string
@@ -398,10 +394,75 @@ func TestMergeAllGrid(t *testing.T) {
 		for i := 1; i <= tc.n; i++ {
 			w.Open(T(i))
 		}
-		w.MergeAll()
+		w.MergeSessions()
 		if got := shape(w.Tabs[0].Root); got != tc.shape {
 			t.Errorf("%d tabs: %s, want %s", tc.n, got, tc.shape)
 		}
+	}
+}
+
+// TestMergeSessionsLeavesOtherPanes: the panes that are not terminals stay
+// in their tabs, and a tab left with none is gone.
+func TestMergeSessionsLeavesOtherPanes(t *testing.T) {
+	w := New()
+	w.Open(T(1))
+	w.Open(F(2))
+	w.Open(T(3))
+	w.SplitFocused(Row, Item{AI, 4}) // the last tab holds a terminal and an AI
+	tab := w.MergeSessions()
+	if tab == nil {
+		t.Fatal("no merge")
+	}
+	// The merged tab sits where the first terminal tab was, and the tabs
+	// that kept panes follow it in order.
+	if len(w.Tabs) != 3 || w.Tabs[0] != tab {
+		t.Fatalf("%d tabs, merged %v", len(w.Tabs), w.Tabs[0] == tab)
+	}
+	if got := shape(tab.Root); got != "(1|3)" {
+		t.Errorf("merged shape %s", got)
+	}
+	if got := w.Tabs[1].Items(); !slices.Equal(got, []Item{F(2)}) {
+		t.Errorf("leftover %v", got)
+	}
+	if got := w.Tabs[2].Items(); !slices.Equal(got, []Item{{AI, 4}}) {
+		t.Errorf("leftover %v", got)
+	}
+	if w.Tabs[2].Focused().Kind != AI {
+		t.Errorf("leftover focus %v", w.Tabs[2].Focused())
+	}
+}
+
+// TestMergeSessionsExtra: an extra already shown leaves its tab for the
+// last cell of the merged grid; one that is not shown is given a pane.
+func TestMergeSessionsExtra(t *testing.T) {
+	w := New()
+	w.Open(T(1))
+	w.Open(T(2))
+	w.Open(Item{Broadcast, 9})
+	bd := Item{Broadcast, 9}
+	tab := w.MergeSessions(bd)
+	if tab == nil || len(w.Tabs) != 1 {
+		t.Fatalf("%v, %d tabs", tab, len(w.Tabs))
+	}
+	if got := shape(tab.Root); got != "((1|2)/9)" {
+		t.Errorf("shape %s", got)
+	}
+	if got := tab.Items(); !slices.Equal(got, []Item{T(1), T(2), bd}) {
+		t.Errorf("items %v", got)
+	}
+	// One that is not shown at all is given a fresh pane, last.
+	w = New()
+	w.Open(T(1))
+	w.Open(T(2))
+	tab = w.MergeSessions(Item{Broadcast, 7})
+	if tab == nil {
+		t.Fatal("no merge")
+	}
+	if got := shape(tab.Root); got != "((1|2)/7)" {
+		t.Errorf("shape %s", got)
+	}
+	if w.Items()[2] != (Item{Broadcast, 7}) {
+		t.Errorf("items %v", w.Items())
 	}
 }
 
@@ -429,18 +490,18 @@ func TestSplitIsTheReverseOfMerge(t *testing.T) {
 	w.Open(T(1))
 	w.Open(T(2))
 	w.SplitFocused(Row, T(3)) // tab 2 holds a split of 2 and 3
-	if !w.MergeAll() {
+	merged := w.MergeSessions()
+	if merged == nil {
 		t.Fatal("no merge")
 	}
-	merged := w.Tabs[0].ID
-	if !w.SplitTab(merged) || len(w.Tabs) != 3 {
+	if !w.SplitTab(merged.ID) || len(w.Tabs) != 3 {
 		t.Fatalf("%d tabs", len(w.Tabs))
 	}
 	if got := []int{w.Tabs[0].Focused().ID, w.Tabs[1].Focused().ID, w.Tabs[2].Focused().ID}; !slices.Equal(got, []int{1, 2, 3}) {
 		t.Errorf("tabs %v", got)
 	}
-	for i, n := range []int{1, 1, 1} {
-		if got := len(w.Tabs[i].Panes()); got != n {
+	for i := range w.Tabs {
+		if got := len(w.Tabs[i].Panes()); got != 1 {
 			t.Errorf("tab %d has %d panes", i, got)
 		}
 	}

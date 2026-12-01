@@ -2,42 +2,53 @@ package app
 
 import "github.com/lvbibir/opswright/internal/layout"
 
-// MergeAllTabs gathers every tab into one, its panes laid out in a grid,
-// and shows it: the tabs' contents end up side by side. A tab keeps one
-// files pane and one AI pane (see single.go), so this is offered only
-// while the tabs can share one (canMergeTabs).
+// MergeAllTabs gathers the terminal panes of every tab into one tab, laid
+// out in a grid, and opens the broadcast pane as its last cell: a command
+// typed there goes to all of the sessions now side by side. The panes of
+// other kinds stay in their tabs (see layout.MergeSessions). It is offered
+// only while there are terminals in more than one tab (canMergeTabs).
 func (a *App) MergeAllTabs() {
-	if !a.canMergeTabs() || !a.ws.MergeAll() {
+	if !a.canMergeTabs() {
+		return
+	}
+	existing := a.toolPane(layout.Broadcast) != nil
+	item := a.broadcastPaneItem()
+	t := a.ws.MergeSessions(item)
+	if t == nil {
+		if !existing {
+			delete(a.conns, item.ID) // opened for nothing
+		}
 		return
 	}
 	a.page = pageWorkspace
-	if t := a.ws.ActiveTab(); t != nil {
-		a.settleFocus(t)
-		a.focusReq = t.Focused().ID
-	}
+	a.settleFocus(t)
+	a.focusReq = item.ID // the broadcast pane takes the keyboard
 	a.saveLayout()
 	a.invalidate()
 }
 
-// canMergeTabs reports whether every tab can share one: at least two, and
-// no two of them holding a files pane, nor two an AI pane, which a tab
-// keeps one of each.
+// broadcastPaneItem is the broadcast pane's item, opening its connection
+// when the pane is not open.
+func (a *App) broadcastPaneItem() layout.Item {
+	if c := a.toolPane(layout.Broadcast); c != nil {
+		return c.item()
+	}
+	a.nextConn++
+	c := &conn{id: a.nextConn, kind: layout.Broadcast}
+	a.conns[c.id] = c
+	return c.item()
+}
+
+// canMergeTabs reports whether there is a terminal in more than one tab to
+// gather into one.
 func (a *App) canMergeTabs() bool {
-	if len(a.ws.Tabs) < 2 {
-		return false
-	}
-	for _, k := range []layout.Kind{layout.Files, layout.AI} {
-		n := 0
-		for _, t := range a.ws.Tabs {
-			if t.Count(k) > 0 {
-				n++
-			}
-		}
-		if n > 1 {
-			return false
+	n := 0
+	for _, t := range a.ws.Tabs {
+		if t.Count(layout.Terminal) > 0 {
+			n++
 		}
 	}
-	return true
+	return n >= 2
 }
 
 // SplitCurrentTab gives each pane of the current tab but its first a tab
