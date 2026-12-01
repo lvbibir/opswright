@@ -301,6 +301,45 @@ func TestSyncKeyboardInput(t *testing.T) {
 	}
 }
 
+// TestSyncKeyboardSnippet: with the broadcast pane's live sync on, a
+// snippet (a quick command) run in one target goes to the other targets
+// too, each encoded for its own terminal.
+func TestSyncKeyboardSnippet(t *testing.T) {
+	a, tt, cs, shells := broadcastPair(t)
+	a.ws.Activate(cs[0].id)
+	a.ToggleTool(layout.Broadcast)
+	if a.focused() != cs[0] || !a.toolHere(layout.Broadcast) {
+		t.Fatalf("focused %v after opening the broadcast pane", a.focused())
+	}
+	n, err := a.saveSnippet(assets.Snippet{Name: "sync snippet", SendEnter: true}, "echo sync")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Not synced: the snippet reaches its terminal alone.
+	if err := a.sendSnippet(n.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	readExactly(t, tt, shells[0], "\x1b[200~echo sync\x1b[201~\r")
+	if got := shells[1].take(); got != "" {
+		t.Fatalf("the snippet went to another terminal while not synced: %q", got)
+	}
+	if got := shells[2].take(); got != "" {
+		t.Fatalf("a terminal of another tab got %q", got)
+	}
+	waitFor(t, tt, "the snippet write", func() bool { return !cs[0].tv.snippetSending })
+
+	// Synced: the other target gets it too, as its terminal reads a paste.
+	a.bc.live = true
+	if err := a.sendSnippet(n.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	readExactly(t, tt, shells[0], "\x1b[200~echo sync\x1b[201~\r")
+	readExactly(t, tt, shells[1], "echo sync\r")
+	if got := shells[2].take(); got != "" {
+		t.Fatalf("a terminal of another tab got %q", got)
+	}
+}
+
 func TestToolPanes(t *testing.T) {
 	a, _, cs, _ := broadcastPair(t)
 	s := a.Settings()

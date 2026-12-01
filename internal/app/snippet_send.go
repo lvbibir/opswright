@@ -28,7 +28,10 @@ func (a *App) sendSnippet(id string, sendEnter bool) error {
 }
 
 // sendInput is sendSnippet for the text content reads once the terminal is
-// known to take it: a snippet's body, or a command of the history.
+// known to take it: a snippet's body, or a command of the history. While
+// what is typed goes to several terminals (the broadcast pane's live sync),
+// the text goes to the other targets too, as a paste does, each encoded for
+// its own terminal; a target unable to take it safely is passed over.
 func (a *App) sendInput(content func() (string, error), sendEnter bool) error {
 	c := a.focused()
 	if c == nil || c.kind != layout.Terminal || c.tv == nil || c.s == nil {
@@ -52,6 +55,15 @@ func (a *App) sendInput(content func() (string, error), sendEnter bool) error {
 	payload, err := snippetBytes(text, sendEnter, v.target.Terminal().Modes())
 	if err != nil {
 		return err
+	}
+	if fan := a.fanoutFrom(c); fan != nil {
+		fan(func(modes vt.Modes) []byte {
+			b, err := snippetBytes(text, sendEnter, modes)
+			if err != nil {
+				return nil
+			}
+			return b
+		})
 	}
 	v.snippetSending = true
 	a.focusReq = c.id
