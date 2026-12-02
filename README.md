@@ -8,6 +8,10 @@
 
 Opswright is a native desktop SSH / SFTP client for Windows, bringing terminals, file management and AI assistance into one app.
 
+## Credits
+
+Opswright is a modified version of [SSHYard](https://github.com/Licoy/sshyard), the original cross-platform SSH / SFTP client by [Licoy](https://github.com/Licoy). Credit for the original design and implementation belongs to the SSHYard project.
+
 ## Screenshots
 
 <table>
@@ -140,4 +144,4 @@ Contributor rules are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-Opswright is licensed under the [GNU Affero General Public License v3.0](LICENSE).
+Opswright is licensed under the [GNU Affero General Public License v3.0](LICENSE). It is derived from [SSHYard](https://github.com/Licoy/sshyard), which is licensed under the same terms.

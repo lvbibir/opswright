@@ -1,6 +1,6 @@
 # 正式发布签名配置
 
-本 fork 只交付 Windows 客户端，不签名、不公证 macOS 产物。在 GitHub 仓库
+本仓库只交付 Windows 客户端，不签名、不公证 macOS 产物。在 GitHub 仓库
 Settings → Secrets and variables → Actions → Repository secrets 中按需配置：
 
 | Secret | 内容 |

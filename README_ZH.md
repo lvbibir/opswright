@@ -8,6 +8,10 @@
 
 Opswright 是一款原生 Windows 桌面 SSH / SFTP 客户端，将终端、文件管理与 AI 助手集于一体。
 
+## 来源与致谢
+
+Opswright 是 [SSHYard](https://github.com/Licoy/sshyard)（作者 [Licoy](https://github.com/Licoy)）的二次开发版本，原始设计与实现的一切功劳归 SSHYard 项目所有。
+
 ## 截图
 
 <table>
@@ -140,4 +144,4 @@ go tool mygo build -platform windows/amd64 -o dist
 
 ## 开源协议
 
-Opswright 基于 [GNU Affero General Public License v3.0](LICENSE) 开源。
+Opswright 基于 [GNU Affero General Public License v3.0](LICENSE) 开源。本项目派生自 [SSHYard](https://github.com/Licoy/sshyard)，后者同样以 AGPL-3.0 授权。

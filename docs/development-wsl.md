@@ -1,6 +1,6 @@
 # 本地开发指南 (WSL2, 仅 Windows 客户端)
 
-本 fork (`lvbibir/opswright`) 在 WSL2 中开发, 只交付 Windows 客户端, 上游 `Licoy/sshyard` 保留为 `upstream` 远程用于跟进. 本文只写本机的环境与操作流程; 仓库规则 (测试范围、文案语言、代码风格等) 以 [AGENTS.md](../AGENTS.md) 为准.
+本仓库 (`lvbibir/opswright`) 在 WSL2 中开发, 只交付 Windows 客户端, 上游 `Licoy/sshyard` 保留为 `upstream` 远程用于跟进. 本文只写本机的环境与操作流程; 仓库规则 (测试范围、文案语言、代码风格等) 以 [AGENTS.md](../AGENTS.md) 为准.
 
 ## 环境现状
 
@@ -164,9 +164,9 @@ curl -sS -X POST $API/disconnect  -H "Authorization: Bearer $B" -H "Content-Type
 **安装器与更新.**
 
 - 默认跳过 setup.exe 安装器 (构建日志有 "install NSIS" 提示): 需要时 `sudo apt install nsis` 再构建; 自用直接跑 exe, 不必装.
-- 本 fork 使用自有的更新签名密钥对 (Ed25519). 公钥写在 `mygo.json` 的 `updates.publicKey`; 私钥保存在仓库外 (本机为 `/root/opswright-signing/mygo-update.key`), 正式发布时由 CI 以 `MYGO_UPDATER_PRIVATE_KEY` secret 传入. 应用内自动更新只信任该私钥签名的清单, 丢失私钥会让已安装应用无法更新. 轮换或换机器: `go tool mygo keygen -o <目录>` 生成新密钥对, 把公钥写进 `mygo.json`, 私钥更新为仓库 secret. `MYGO_UPDATER_PRIVATE_KEY` 对本地构建是可选的: 不设它时 `mygo build` 只出 exe, 设了它才会额外产出签名更新包、增量包和 `update-<platform>.json` (日常构建与实测都不需要).
+- 本仓库使用自有的更新签名密钥对 (Ed25519). 公钥写在 `mygo.json` 的 `updates.publicKey`; 私钥保存在仓库外 (本机为 `/root/opswright-signing/mygo-update.key`), 正式发布时由 CI 以 `MYGO_UPDATER_PRIVATE_KEY` secret 传入. 应用内自动更新只信任该私钥签名的清单, 丢失私钥会让已安装应用无法更新. 轮换或换机器: `go tool mygo keygen -o <目录>` 生成新密钥对, 把公钥写进 `mygo.json`, 私钥更新为仓库 secret. `MYGO_UPDATER_PRIVATE_KEY` 对本地构建是可选的: 不设它时 `mygo build` 只出 exe, 设了它才会额外产出签名更新包、增量包和 `update-<platform>.json` (日常构建与实测都不需要).
 
-**上游同步.** 保持 fork 的改动少而集中 (品牌、配置、必要精简), 便于合并:
+**上游同步.** 保持本仓库的改动少而集中 (品牌、配置、必要精简), 便于合并:
 
 ```sh
 git fetch upstream
@@ -175,6 +175,6 @@ git merge upstream/main   # 或 git rebase upstream/main
 
 提交信息遵循 AGENTS.md 的 conventional commits 约定 (与上游一致).
 
-**CI.** 规则与"保持绿色"的要求见 AGENTS.md 的"CI 与发布". 本机相关: 上游是私有仓库, 在 fork 上跑 Actions 消耗自己的分钟数, 纯文档改动会跳过 CI; 正式发布走 `release.yml`, 需要仓库 secret `MYGO_UPDATER_PRIVATE_KEY` (见 [.github/RELEASING.md](../.github/RELEASING.md)).
+**CI.** 规则与"保持绿色"的要求见 AGENTS.md 的"CI 与发布". 本机相关: 本仓库和上游都是公开仓库, Actions 分钟数免费, 纯文档改动会跳过 CI; 正式发布走 `release.yml`, 需要仓库 secret `MYGO_UPDATER_PRIVATE_KEY` (见 [.github/RELEASING.md](../.github/RELEASING.md)).
 
 **安全与文案.** 不提交任何密钥、用户可见文案中英双语齐全并重新生成 catalog: 规则见 AGENTS.md 的"硬性约束". 构建产物 (`/build/`, `/dist/`, `.mygo/` 等) 已在 .gitignore, 输出到仓库外或用 `-o` 指定即可, 不会弄脏工作区.

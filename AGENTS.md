@@ -2,6 +2,10 @@
 
 适用于所有改动 Opswright 的人 (human) 与智能体 (agent) 的全局规则。写代码前先读它。
 
+## 来源
+
+Opswright 是 [SSHYard](https://github.com/Licoy/sshyard) (作者 [Licoy](https://github.com/Licoy)) 的二次开发版本, 以 AGPL-3.0 授权, 原始设计与实现归 SSHYard 项目所有。
+
 ## 硬性约束
 
 - **纯原生界面。** 一切界面都用 MyGo `ui` (v0.10.0) 绘制。不得使用 webview、HTML、xterm.js, 也不得有任何形式的 HTML 兜底。
@@ -81,9 +85,9 @@ go tool mygo build \
   -platform windows/amd64 -o dist
 ```
 
-## 本 fork 的本地开发
+## 本仓库的本地开发
 
-本 fork 在 WSL2 上开发, 交付目标只有 Windows 客户端 (Linux 版只能作冒烟调试, 不代表 Windows 上的行为)。本机的环境、日常循环和注意事项都写在 [docs/development-wsl.md](docs/development-wsl.md) (中文) 里, 并随本机环境变化而更新: 这里只指向它, 不复述它的内容。在这台机器上构建、运行或打包任何东西之前先读它。
+本仓库在 WSL2 上开发, 交付目标只有 Windows 客户端 (Linux 版只能作冒烟调试, 不代表 Windows 上的行为)。本机的环境、日常循环和注意事项都写在 [docs/development-wsl.md](docs/development-wsl.md) (中文) 里, 并随本机环境变化而更新: 这里只指向它, 不复述它的内容。在这台机器上构建、运行或打包任何东西之前先读它。
 
 ## 提交
 
@@ -93,7 +97,7 @@ go tool mygo build \
 
 ## CI 与发布
 
-- CI 是 GitHub Actions (`.github/workflows/ci.yml`、`release.yml`); 只要还启用着, 两个都必须保持绿色, 失败要修而不要靠关掉 CI 绕过。本 fork 是个人自用, 也可以整体禁用它 (fork 的 Settings → Actions), 那样就不跑任何 CI。`ci.yml` 在每次推送到 `main`、每个 `v*` tag 以及手动触发时跑完整的检查、测试和构建; 只触碰 `docs/`、Markdown 或 `LICENSE` 的 `main` 推送会跳过, 更新的一次 `main` 推送会取消更早的运行, 其他分支和 pull request 什么都不跑, 而 `bump.sh` 的发布提交只在它的 tag 上被检查 (私有仓库, 分钟数计费)。与某个已在 `main` 上通过运行的提交相比, 只差 `mygo.json` 版本号和被跳过文件的 tag 提交会复用那次运行 (`.github/ci-reuse.sh`, 若仍在运行则等待它): 不跑测试, 稳定 tag 连构建也不跑, 因为 `release.yml` 会构建并签名; 要让它的文件列表与 `paths-ignore` 保持一致。因此推送前的本地验证仍遵循上面的按改动范围限定规则, 包括纯文档豁免; 发布 tag 还要等 `ci.yml` 在该 tag 上跑完。
+- CI 是 GitHub Actions (`.github/workflows/ci.yml`、`release.yml`); 只要还启用着, 两个都必须保持绿色, 失败要修而不要靠关掉 CI 绕过。本仓库是个人自用, 也可以整体禁用它 (仓库的 Settings → Actions), 那样就不跑任何 CI。`ci.yml` 在每次推送到 `main`、每个 `v*` tag 以及手动触发时跑完整的检查、测试和构建; 只触碰 `docs/`、Markdown 或 `LICENSE` 的 `main` 推送会跳过, 更新的一次 `main` 推送会取消更早的运行, 其他分支和 pull request 什么都不跑, 而 `bump.sh` 的发布提交只在它的 tag 上被检查 (本仓库是公开仓库, Actions 分钟数免费, 这些规则只为避免无谓的重复运行)。与某个已在 `main` 上通过运行的提交相比, 只差 `mygo.json` 版本号和被跳过文件的 tag 提交会复用那次运行 (`.github/ci-reuse.sh`, 若仍在运行则等待它): 不跑测试, 稳定 tag 连构建也不跑, 因为 `release.yml` 会构建并签名; 要让它的文件列表与 `paths-ignore` 保持一致。因此推送前的本地验证仍遵循上面的按改动范围限定规则, 包括纯文档豁免; 发布 tag 还要等 `ci.yml` 在该 tag 上跑完。
 - `v<version>` 是稳定发布: `release.yml` 构建、签名并验证每个平台, 等 `ci.yml` 在同一 tag 上通过, 然后以 latest 发布, 附上所有资产、`SHA256SUMS` 和发布说明 (签名密钥: `.github/RELEASING.md`)。CI 或构建失败则什么都不发布: 重跑失败的 job。
 - 发布说明来自上一个稳定 tag 以来的 conventional commits, 经由 `cliff.toml` (git-cliff): 发布正文另外加上下载链接, 更新清单 (应用内的更新窗口) 只拿发布说明。
 - `v<version>-beta-<yyyymmddhhmmss>` 是内部 beta: 只有 `ci.yml` 运行, 它从不创建 Release, beta 构建也没有更新通道。时间戳必须是 2020–2099 年间的真实 UTC 时间。
