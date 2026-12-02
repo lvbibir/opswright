@@ -56,12 +56,11 @@ type Where string
 
 const (
 	Remote Where = "remote"
-	Local  Where = "local" // an external agent's own tool on this machine
 )
 
 // Category is the action class from the spec's table, e.g. "read",
 // "sensitive-read", "low-write", "write", "install", "service", "delete",
-// "permission", "network", "critical", "unknown", "local-read", "local".
+// "permission", "network", "critical", "unknown".
 type Category string
 
 // Action is one thing the agent asked to do. Every field except Where and
@@ -70,12 +69,10 @@ type Action struct {
 	Where Where
 	// Tool is the remote tool (host_info, pane_output, list_dir, read_file,
 	// search_files, write_file, run_command, and terminal_send and
-	// terminal_key, which type into a terminal) or, for Local, the ACP
-	// tool_call kind (read, edit, delete, move, search, execute, fetch, think,
-	// other).
+	// terminal_key, which type into a terminal).
 	Tool    string
 	Command string // run_command / execute; the line or key typed
-	Path    string // file tools; for Local, the local path
+	Path    string // file tools; the path
 	Dir     string // working directory of a command
 	Reason  string // the agent's stated reason, shown and audited, never trusted
 	// Root is set when the action runs as root: run_command with as_root.
@@ -88,7 +85,6 @@ type Scope struct {
 	Home          string   // remote $HOME (absolute)
 	WritableRoots []string // default {Home, "/tmp"}; writes outside are at least RiskMedium
 	Sensitive     []string // extra sensitive path globs (Host.AIPolicy), added to the built-in ones
-	Sandbox       string   // the external agent's empty local sandbox dir (Local actions)
 }
 
 // Grade is the result of classifying an action.

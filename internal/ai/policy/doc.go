@@ -80,11 +80,6 @@
 // zypper, brew, and snap update are Medium "install". npm install is
 // Medium only with -g.
 //
-// Local reads inside Scope.Sandbox are "local-read", unless the path is
-// sensitive. A read outside the sandbox is Low "local". An edit inside
-// the sandbox is a low write. Deleting a Windows drive root or anything
-// under \Windows is Critical.
-//
 // A shell read of file content (cat, head, tail, less, grep, sort, wc,
 // cut, sed, awk and the like, or a < redirect) is read-only only when every
 // file is a literal, non-sensitive path under /etc, /var/log, /sys, /usr,

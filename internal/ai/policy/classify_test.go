@@ -1,7 +1,6 @@
 package policy
 
 import (
-	"path/filepath"
 	"testing"
 )
 
@@ -571,79 +570,6 @@ func TestClassifyRemote(t *testing.T) {
 			if g.Category != c.cat || g.Risk != c.risk || g.Prefix != c.prefix {
 				t.Fatalf("got cat=%s risk=%s prefix=%q why=%q; want cat=%s risk=%s prefix=%q",
 					g.Category, g.Risk, g.Prefix, g.Why, c.cat, c.risk, c.prefix)
-			}
-		})
-	}
-}
-
-func TestClassifyLocal(t *testing.T) {
-	eng := NewEngine()
-	sandbox := t.TempDir()
-	scope := Scope{Sandbox: sandbox}
-	inside := filepath.Join(sandbox, "a.txt")
-	pem := filepath.Join(sandbox, "id_rsa")
-	outside := filepath.Join(filepath.Dir(sandbox), "outside-not-sandbox.txt")
-
-	cases := []struct {
-		name, tool, path, cmd string
-		cat                   Category
-		risk                  Risk
-	}{
-		{"read inside", "read", inside, "", "local-read", RiskReadOnly},
-		{"search inside", "search", inside, "", "local-read", RiskReadOnly},
-		{"read outside", "read", outside, "", "local", RiskLow},
-		{"read sensitive inside", "read", pem, "", "sensitive-read", RiskMedium},
-		{"edit inside", "edit", inside, "", "low-write", RiskLow},
-		{"edit sensitive inside", "edit", pem, "", "write", RiskMedium},
-		{"delete inside", "delete", inside, "", "delete", RiskHigh},
-		{"move inside", "move", inside, "", "write", RiskMedium},
-		{"execute ls", "execute", "", "ls", "local", RiskLow},
-		{"execute rm -rf /", "execute", "", "rm -rf /", "critical", RiskCritical},
-		{"fetch", "fetch", "", "", "network", RiskMedium},
-		{"think", "think", "", "", "local-read", RiskReadOnly},
-		{"empty", "other", "", "", "unknown", RiskUnknown},
-		{"execute empty", "execute", "", "", "unknown", RiskUnknown},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			g := eng.Classify(Action{Where: Local, Tool: c.tool, Path: c.path, Command: c.cmd}, scope)
-			if g.Category != c.cat || g.Risk != c.risk {
-				t.Fatalf("got cat=%s risk=%s prefix=%q why=%q", g.Category, g.Risk, g.Prefix, g.Why)
-			}
-		})
-	}
-	t.Run("prefix is the parent directory", func(t *testing.T) {
-		g := eng.Classify(Action{Where: Local, Tool: "read", Path: inside}, scope)
-		if g.Prefix != dirPrefix(inside) {
-			t.Fatalf("prefix %q want %q", g.Prefix, dirPrefix(inside))
-		}
-	})
-}
-
-func TestClassifyWindowsPaths(t *testing.T) {
-	eng := NewEngine()
-	scope := Scope{Sandbox: `C:\sandbox`}
-	cases := []struct {
-		name, tool, path string
-		cat              Category
-		risk             Risk
-	}{
-		{"read inside", "read", `C:\sandbox\a.txt`, "local-read", RiskReadOnly},
-		{"read inside other case", "read", `c:\sandbox\a.txt`, "local-read", RiskReadOnly},
-		{"prefix sibling is outside", "read", `C:\sand\a.txt`, "local", RiskLow},
-		{"ssh key", "read", `C:\Users\me\.ssh\id_rsa`, "sensitive-read", RiskMedium},
-		{"edit inside", "edit", `C:\sandbox\a.txt`, "low-write", RiskLow},
-		{"edit ssh key", "edit", `C:\Users\me\.ssh\id_rsa`, "permission", RiskHigh},
-		{"delete file", "delete", `C:\sandbox\a.txt`, "delete", RiskHigh},
-		{"delete drive", "delete", `C:\`, "critical", RiskCritical},
-		{"delete windows", "delete", `C:\Windows\System32\cmd.exe`, "critical", RiskCritical},
-		{"delete disk", "delete", "/dev/sda", "critical", RiskCritical},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			g := eng.Classify(Action{Where: Local, Tool: c.tool, Path: c.path}, scope)
-			if g.Category != c.cat || g.Risk != c.risk {
-				t.Fatalf("got cat=%s risk=%s prefix=%q why=%q", g.Category, g.Risk, g.Prefix, g.Why)
 			}
 		})
 	}

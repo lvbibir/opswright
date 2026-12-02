@@ -5,7 +5,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/ai/agent"
-	"github.com/lvbibir/opswright/internal/ai/policy"
 	"github.com/lvbibir/opswright/internal/icons"
 	"github.com/lvbibir/opswright/internal/theme"
 	"github.com/lvbibir/opswright/locales"
@@ -124,9 +123,6 @@ func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok them
 		})
 	}
 	where := m.AiWhereRemote(cn.host.Label())
-	if card.Where == string(policy.Local) {
-		where = m.AiWhereLocal()
-	}
 	ui.Row(c.Key("toolfoot")).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).FillWidth().Children(func() {
 		ui.Text(c, where).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(1)
 		if card.Phase == "done" && card.Run {

@@ -13,7 +13,6 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
-	"github.com/lvbibir/opswright/internal/ai/acp"
 	"github.com/lvbibir/opswright/internal/ai/agent"
 	"github.com/lvbibir/opswright/internal/ai/audit"
 	"github.com/lvbibir/opswright/internal/ai/console"
@@ -29,7 +28,6 @@ import (
 // aiState is one AI pane's session. The timeline is touched on the UI
 // thread only; resolved is the mode the gate reads, under mu.
 type aiState struct {
-	agent    string
 	provider string
 	// model and effort are the pane's choice of model and thinking level,
 	// empty for the provider's default; query filters the model menu.
@@ -58,22 +56,11 @@ type aiState struct {
 	onlyDiff bool
 	tools    agent.Tools
 	target   agent.Target // what sess's tools reach
-	acp      *acpRuntime
 
 	attachGen    int // invalidates a file pick or read when steering starts
 	turnStart    int // first reply item this run can change
 	steer        *aiSteer
 	interrupting bool // keep holding late output even if the resend was revoked
-	// acpOpts are the ACP agent's model and thinking selectors as its
-	// session last reported them; nil until it reports.
-	acpOpts []acp.Option
-	// acpSID is the ACP session that last carried the conversation on,
-	// of the backend acpAgent and run in the sandbox acpCwd: a new
-	// process of that agent loads it when it can, else is told the
-	// conversation again (aireplay.go). acpLast is the pane's latest
-	// runtime, which has to let go of the sandbox first.
-	acpSID, acpAgent, acpCwd string
-	acpLast                  *acpRuntime
 	// pauseCalls is the tool calls the paused turn ran, for its notice.
 	pauseCalls int
 
@@ -182,7 +169,6 @@ func (b *modelBox) set(s agent.Streamer, model, effort string) {
 var (
 	errAIKey      = errors.New("ai: no api key")
 	errAIProvider = errors.New("ai: no provider")
-	errAIBackend  = errors.New("ai: unsupported backend")
 )
 
 // OpenAI opens an assistant for hostID. link is a terminal pane to attach,
@@ -263,7 +249,7 @@ func (a *App) refreshMode(c *conn) {
 		return
 	}
 	a.refreshHost(c)
-	if (c.ai.sess != nil || c.ai.acp != nil) && !reflect.DeepEqual(c.ai.scope, a.aiScope(c)) {
+	if c.ai.sess != nil && !reflect.DeepEqual(c.ai.scope, a.aiScope(c)) {
 		a.invalidateAI(c)
 	}
 	m := policy.Resolve(policy.Mode(a.settings.AIDefaultMode), policy.Mode(c.host.AIPolicy.Mode), policy.Mode(c.ai.mode))
@@ -271,7 +257,7 @@ func (a *App) refreshMode(c *conn) {
 	changed := c.ai.resolved != "" && c.ai.resolved != m
 	c.ai.resolved = m
 	c.ai.mu.Unlock()
-	if changed && (c.ai.sess != nil || c.ai.acp != nil) {
+	if changed && c.ai.sess != nil {
 		a.invalidateAI(c)
 	}
 }
@@ -366,9 +352,6 @@ func (a *App) providerClient(p *settings.AIProvider) (*llm.Client, error) {
 }
 
 func (a *App) ensureAI(c *conn) error {
-	if c.ai.agent != "builtin" {
-		return errAIBackend
-	}
 	if c.ai.provider == "" {
 		c.ai.provider = a.defaultProvider()
 	}
@@ -443,7 +426,7 @@ func (a *App) aiGate(c *conn) policy.Gate {
 		gate = a.newGate(mode, ask)
 	} else {
 		var rev policy.Reviewer
-		if (a.newModel == nil || settings.IsACP(c.ai.agent)) && a.settings.AIReviewProvider != "" {
+		if a.newModel == nil && a.settings.AIReviewProvider != "" {
 			rev = a.newReviewer(c)
 		}
 		var aud policy.Auditor
@@ -462,7 +445,7 @@ func (a *App) aiGate(c *conn) policy.Gate {
 			Auditor:   aud,
 			SessionID: strconv.Itoa(c.id),
 			PaneID:    strconv.Itoa(c.id),
-			Agent:     c.ai.agent,
+			Agent:     "builtin",
 			Host:      c.host.ID,
 			HostMeta:  c.host.Label(),
 			Output:    func() string { return a.aiOutput(c) },
@@ -511,16 +494,6 @@ func (a *App) SendAI(id int, text string) {
 		return
 	}
 	files := c.ai.attach
-	if settings.IsACP(c.ai.agent) && !hasSSH(c.host) {
-		// An external agent's tools are SSH's; the built-in one types.
-		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: "acp-ssh"})
-		return
-	}
-	if settings.IsACP(c.ai.agent) {
-		a.noteQuestion(c, text, files)
-		a.sendACP(c, text, files)
-		return
-	}
 	if err := a.ensureAI(c); err != nil {
 		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: aiErrText(err)})
 		return
@@ -551,19 +524,16 @@ func (a *App) SendAI(id int, text string) {
 }
 
 func (a *App) aiNeedsSecrets(c *conn) bool {
-	return a.keepsChats(c) ||
-		c.ai.agent == "builtin" && a.newModel == nil ||
-		settings.IsACP(c.ai.agent) && a.connectionNeedsSecrets(c.host) ||
-		a.settings.AIReviewProvider != "" && (a.newModel == nil || settings.IsACP(c.ai.agent))
+	return a.keepsChats(c) || a.newModel == nil
 }
 
 func (a *App) unlockAISend(c *conn, text string) {
 	state, input, gen := c.ai, c.ai.input, c.ai.gen
-	agentID, provider, model, effort := state.agent, state.provider, state.model, state.effort
+	provider, model, effort := state.provider, state.model, state.effort
 	files := cloneAIAttach(state.attach)
 	a.withSecrets(func() {
 		if a.conns[c.id] != c || c.ai != state || state.gen != gen || state.input != input ||
-			state.agent != agentID || state.provider != provider || state.model != model || state.effort != effort ||
+			state.provider != provider || state.model != model || state.effort != effort ||
 			!reflect.DeepEqual(state.attach, files) {
 			return
 		}
@@ -711,28 +681,22 @@ func (a *App) onAIDone(id int, err error) {
 	if s.interrupting {
 		s.finishInterruption(err != nil)
 		if err != nil {
-			if s.agent == "builtin" && s.sess != nil {
+			if s.sess != nil {
 				s.sess.InterruptTurn()
 			}
 			if err == agent.ErrPaused {
 				err = context.Canceled
 			} else if steer != nil && !onlyAICancellation(err) {
-				var failure *acpFailure
-				if errors.As(err, &failure) && failure.stage == "close" {
-					err = errAIStopUnconfirmed
-				}
 				steer = nil
 			}
 		}
 	}
-	if s.agent == "builtin" && s.sess != nil {
+	if s.sess != nil {
 		s.msgs = s.sess.History()
-		// An external agent's session no longer carries all of it.
-		s.acpSID, s.acpAgent, s.acpCwd = "", "", ""
 	}
 	s.paused = err == agent.ErrPaused || s.sess != nil && s.sess.Paused()
 	if err != nil && err != agent.ErrPaused && !(errors.Is(err, context.Canceled) && onlyAICancellation(err)) {
-		retry := s.agent == "builtin" && s.sess != nil && s.sess.CanRetry()
+		retry := s.sess != nil && s.sess.CanRetry()
 		s.items = append(s.items, aiItem{kind: "err", text: a.scrubAI(c, err), retry: retry})
 	}
 	if a.saveChat(c) == nil && steer.matches(c) {
@@ -742,23 +706,33 @@ func (a *App) onAIDone(id int, err error) {
 
 func (a *App) scrubAI(c *conn, err error) string { return aiErrText(err) }
 
+// A cancellation can also carry a failed cleanup; keep that failure visible.
+func onlyAICancellation(err error) bool {
+	if many, ok := err.(interface{ Unwrap() []error }); ok {
+		for _, cause := range many.Unwrap() {
+			if !onlyAICancellation(cause) {
+				return false
+			}
+		}
+		return true
+	}
+	if cause := errors.Unwrap(err); cause != nil {
+		return onlyAICancellation(cause)
+	}
+	return err == context.Canceled || err == context.DeadlineExceeded
+}
+
 // Only typed, local failure details reach the UI; provider bodies, URLs and
 // arbitrary tool errors may contain credentials and are never rendered here
 func aiErrText(err error) string {
 	if errors.Is(err, errAIStopUnconfirmed) || errors.Is(err, remote.ErrStopUnconfirmed) || errors.Is(err, console.ErrStopUnconfirmed) {
 		return "ai-stop-unconfirmed"
 	}
-	var acpError *acpFailure
-	if errors.As(err, &acpError) {
-		return acpError.Error()
-	}
 	var api *llm.APIError
 	var network net.Error
 	switch {
 	case errors.Is(err, errAIKey):
 		return "key"
-	case errors.Is(err, errAIBackend):
-		return "backend"
 	case errors.Is(err, errAIProvider):
 		return "provider"
 	case errors.Is(err, context.DeadlineExceeded):
@@ -847,7 +821,6 @@ func (a *App) StopAI(id int) {
 		c.ai.cancel()
 		c.ai.cancel = nil
 	}
-	a.closeACP(c)
 	a.answerAI(c, policy.Cancelled)
 }
 
@@ -1115,7 +1088,7 @@ func providerIn(s settings.Settings, id string) *settings.AIProvider {
 
 func (a *App) invalidateAIProvider(id string) {
 	for _, c := range a.conns {
-		if c.ai != nil && (c.ai.agent == "builtin" && c.ai.provider == id || a.settings.AIReviewProvider == id) {
+		if c.ai != nil && (c.ai.provider == id || a.settings.AIReviewProvider == id) {
 			a.invalidateAI(c)
 		}
 	}

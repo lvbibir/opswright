@@ -36,10 +36,6 @@ func (a *App) aiPane(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, tok
 	// The pane's width as last laid out, 0 before: its controls give way
 	// to it, labels first.
 	w := a.paneBounds[cn.id].W
-	headFit := aiFull
-	if w > 0 && w < aiHeadWidth {
-		headFit = aiIcons
-	}
 	head := ui.Column(c.Key("aihead")).Shrink(0).FillWidth()
 	head.Children(func() {
 		title := m.AiPane(cn.host.Label())
@@ -51,7 +47,6 @@ func (a *App) aiPane(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, tok
 		}
 		empty := len(cn.ai.items) == 0
 		acts := []barAction{
-			{Key: "agent", Show: func() ui.Element { return a.agentChip(c, cn, tok, m, headFit) }},
 			{Key: "newchat", Button: IconButton{Icon: icons.NewChat, Label: m.AiNewChat(), Size: Tiny, Disabled: cn.ai.running || empty},
 				Do: func() { a.NewChat(cn.id) }},
 			{Key: "history", Show: func() ui.Element { return a.historyButton(c, cn, tok, m) }},
@@ -100,12 +95,10 @@ const (
 )
 
 // Widths of an AI pane: from aiFullWidth its composer's choices all show
-// their labels, from aiShortWidth the model's; under aiHeadWidth its
-// header shows the backend as an icon.
+// their labels, from aiShortWidth the model's.
 const (
 	aiFullWidth  = 472
 	aiShortWidth = 342
-	aiHeadWidth  = 420
 )
 
 // composerFit is how much of the composer's controls show in a pane w
@@ -155,7 +148,7 @@ func effortName(m locales.Messages, e string) string {
 }
 
 // effortMeters are the signal bars lit for each thinking level, by the
-// names the providers and the ACP agents give it.
+// names the providers give it.
 var effortMeters = map[string]int{
 	llm.EffortNone: 0, "off": 0,
 	"minimal": 1, llm.EffortLow: 1,
@@ -604,7 +597,7 @@ func (a *App) aiComposer(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 				if (IconButton{Icon: icons.Attach, Label: m.AiAttach(), Size: Small, Disabled: steering || a.p.PickFiles == nil}).Clicked(c, "aiattachbtn") {
 					a.pickAttach(cn, m)
 				}
-				if cn.ai.agent == "builtin" && hasSSH(cn.host) {
+				if hasSSH(cn.host) {
 					inTerm := IconButton{Icon: icons.Terminal, On: icons.TerminalOn, Label: m.AiRunInTerminal(), Size: Small,
 						Toggle: true, Active: cn.ai.inTerm, Disabled: cn.ai.running}
 					if inTerm.Clicked(c, "aiinterm") {
@@ -612,12 +605,8 @@ func (a *App) aiComposer(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 					}
 				}
 				ui.Spacer(c).Shrink(1)
-				if cn.ai.agent == "builtin" {
-					a.modelChip(c, cn, tok, m, fit)
-					a.effortChip(c, cn, tok, m, fit)
-				} else {
-					a.acpOptionChips(c, cn, tok, m, fit)
-				}
+				a.modelChip(c, cn, tok, m, fit)
+				a.effortChip(c, cn, tok, m, fit)
 				empty := strings.TrimSpace(cn.ai.input) == "" && len(cn.ai.attach) == 0
 				label := m.AiSend()
 				if cn.ai.running {
@@ -984,28 +973,6 @@ func aiErrLine(m locales.Messages, s string) string {
 	switch s {
 	case "key":
 		return m.AiNoKey()
-	case "backend":
-		return m.AiBackendUnavailable()
-	case "acp-auth":
-		return m.AiACPAuthRequired()
-	case "acp-host":
-		return m.AiACPHostFailed()
-	case "acp-files":
-		return m.AiACPFilesFailed()
-	case "acp-close":
-		return m.AiACPCloseFailed()
-	case "acp-start":
-		return m.AiACPStartFailed()
-	case "acp-ssh":
-		return m.AiACPNeedsSSH()
-	case "acp-protocol":
-		return m.AiACPProtocolFailed()
-	case "acp-session":
-		return m.AiACPSessionFailed()
-	case "acp-incomplete":
-		return m.AiACPIncomplete()
-	case "acp-warning":
-		return m.AiACPSafetyWarning()
 	case "ai-stop-unconfirmed":
 		return m.AiStopUnconfirmed()
 	case "provider":
@@ -1045,7 +1012,6 @@ func (a *App) aiSheets(c *ui.Context, m locales.Messages) {
 	a.fullSheet(c, m, tok)
 	a.askElsewhere(c, m)
 	a.providerSheet(c, m, tok)
-	a.acpSheet(c, m, tok)
 	a.providerDelete(c, m)
 	a.mcpSheet(c, m, tok)
 }
@@ -1128,9 +1094,6 @@ func (a *App) aiApproval(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 	ui.Column(c.Key("aiask")).FillWidth().Padding(theme.Space(2), theme.Space(3)).Gap(theme.Space(2)).
 		Radius(theme.RadiusCard).Background(tint.Alpha(0.12)).Border(1, tint.Alpha(0.22)).Label(m.AiApprovalTitle()).Children(func() {
 		where := m.AiWhereRemote(cn.host.Label())
-		if pr.Action.Where == policy.Local {
-			where = m.AiWhereLocal()
-		}
 		cat := string(pr.Decision.Category)
 		if cat == "" {
 			cat = pr.Action.Tool

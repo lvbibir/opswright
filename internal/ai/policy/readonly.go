@@ -247,7 +247,7 @@ var trustedRoots = []string{"/etc", "/var/log", "/sys", "/usr", "/lib", "/www/se
 // without asking: a literal, non-sensitive path under trustedRoots, or a
 // /proc entry that cannot reach another process's files or memory.
 func (e *shellEnv) trustedRead(raw string) bool {
-	if e.local || raw == "" || strings.ContainsAny(raw, "*?[]{}\\") {
+	if raw == "" || strings.ContainsAny(raw, "*?[]{}\\") {
 		return false
 	}
 	abs, ok := e.resolve(raw)

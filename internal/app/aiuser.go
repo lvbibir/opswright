@@ -85,7 +85,7 @@ func switchedTo(cn *conn) string {
 // userTerminal is the session of the terminal the built-in assistant of
 // SSH host pane cn is linked to, connected, else nil.
 func (a *App) userTerminal(cn *conn) *session.Session {
-	if cn.ai == nil || cn.ai.agent != "builtin" || !hasSSH(cn.host) {
+	if cn.ai == nil || !hasSSH(cn.host) {
 		return nil
 	}
 	t := a.conns[cn.ai.link]

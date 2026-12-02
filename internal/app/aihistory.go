@@ -13,7 +13,6 @@ import (
 	"github.com/lvbibir/opswright/internal/aibrands"
 	"github.com/lvbibir/opswright/internal/icons"
 	"github.com/lvbibir/opswright/internal/keychain"
-	"github.com/lvbibir/opswright/internal/settings"
 	"github.com/lvbibir/opswright/internal/theme"
 	"github.com/lvbibir/opswright/locales"
 )
@@ -105,12 +104,9 @@ func (a *App) saveChat(c *conn) (err error) {
 	if st == nil {
 		return keychain.ErrLocked
 	}
-	conv := history.Conversation{ID: c.ai.conv, Host: c.host.ID, Title: c.ai.title, Agent: c.ai.agent, Provider: c.ai.provider,
+	conv := history.Conversation{ID: c.ai.conv, Host: c.host.ID, Title: c.ai.title, Provider: c.ai.provider,
 		Model: c.ai.model, Effort: c.ai.effort, Created: c.ai.created, Updated: time.Now(), Messages: c.ai.msgs}
-	if c.ai.acpSID != "" {
-		conv.ACP = &history.ACPSession{ID: c.ai.acpSID, Agent: c.ai.acpAgent, Cwd: c.ai.acpCwd}
-	}
-	if c.ai.agent == "builtin" && c.ai.provider != "" {
+	if c.ai.provider != "" {
 		if p := a.paneProvider(c); p != nil && conv.Model == "" {
 			conv.Model = p.Model
 		}
@@ -167,17 +163,12 @@ func (a *App) withAISecrets(c *conn, after func()) {
 // left as it was saved.
 func (a *App) resetChat(c *conn) {
 	a.invalidateAI(c)
-	if c.ai.acp != nil {
-		c.ai.acp.close()
-		c.ai.acp = nil
-	}
 	c.ai.turn++
 	c.ai.running, c.ai.cancel, c.ai.paused = false, nil, false
 	c.ai.interrupting, c.ai.turnStart = false, 0
 	c.ai.sess, c.ai.box, c.ai.tools, c.ai.msgs = nil, nil, nil, nil
 	c.ai.items, c.ai.input, c.ai.attach, c.ai.task = nil, "", nil, ""
 	c.ai.conv, c.ai.title, c.ai.created = "", "", time.Time{}
-	c.ai.acpSID, c.ai.acpAgent, c.ai.acpCwd = "", "", ""
 	c.ai.gen++
 	c.ai.scroll = ui.ScrollState{}
 	a.focusReq = c.id
@@ -256,8 +247,7 @@ func (a *App) DeleteChat(host, id string) {
 // OpenChat shows the pane's host's conversation id in the pane, to carry
 // on, after saving the one it showed. The built-in agent takes it up
 // where it was, from its messages or, saved without them, from what the
-// pane showed; an external agent loads the session it had, or is told
-// the conversation again (sendACP).
+// pane showed.
 func (a *App) OpenChat(paneID int, id string) {
 	c := a.conns[paneID]
 	if c == nil || c.ai == nil || id == c.ai.conv {
@@ -289,9 +279,6 @@ func (a *App) OpenChat(paneID int, id string) {
 		return
 	}
 	a.resetChat(c)
-	if conv.Agent == "builtin" || settings.IsACP(conv.Agent) {
-		c.ai.agent = conv.Agent
-	}
 	if a.providerByID(conv.Provider) != nil {
 		c.ai.provider, c.ai.model, c.ai.effort = conv.Provider, conv.Model, conv.Effort
 	}
@@ -306,9 +293,6 @@ func (a *App) OpenChat(paneID int, id string) {
 		c.ai.items = append(c.ai.items, item)
 	}
 	c.ai.conv, c.ai.title, c.ai.created, c.ai.msgs = conv.ID, conv.Title, conv.Created, conv.Messages
-	if s := conv.ACP; s != nil {
-		c.ai.acpSID, c.ai.acpAgent, c.ai.acpCwd = s.ID, s.Agent, s.Cwd
-	}
 	c.ai.scroll.Y = 1e9
 	a.saveLayout()
 }
@@ -326,18 +310,11 @@ func chatWhen(t, now time.Time) string {
 	return t.Format("2006-01-02")
 }
 
-// chatLead is the mark of a conversation in a list: its model's or ACP
-// agent's brand, else the robot.
+// chatLead is the mark of a conversation in a list: its model's brand,
+// else the robot.
 func (a *App) chatLead(c *ui.Context, tok theme.Tokens, s history.Summary) func() {
 	return func() {
-		if settings.IsACP(s.Agent) {
-			if cfg, ok := a.settings.ACP(s.Agent); ok {
-				if icon := aibrands.Agent(cfg.Agent); icon != nil {
-					brandImage(c, icon, 16)
-					return
-				}
-			}
-		} else if p := a.providerByID(s.Provider); p != nil {
+		if p := a.providerByID(s.Provider); p != nil {
 			brandImage(c, aibrands.Model(s.Model, *p), 16)
 			return
 		}

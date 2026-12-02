@@ -116,8 +116,6 @@ var settingEntries = []settingEntry{
 	{prefFiles, locales.Messages.OpenConfirmMB, locales.Messages.OpenConfirmHint},
 	{prefFiles, locales.Messages.FilesEdge, locales.Messages.FilesEdgeNote},
 	{prefFiles, locales.Messages.FilesZoom, locales.Messages.FilesZoomNote},
-	{prefAI, locales.Messages.AiDefaultAgent, nil},
-	{prefAI, locales.Messages.AiACP, nil},
 	{prefAI, locales.Messages.AiContextLines, nil},
 	{prefAI, locales.Messages.AiMaxToolCalls, locales.Messages.AiMaxToolCallsNote},
 	{prefAI, locales.Messages.AiRequestTimeout, locales.Messages.AiRequestTimeoutNote},

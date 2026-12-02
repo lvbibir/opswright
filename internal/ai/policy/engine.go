@@ -59,11 +59,6 @@ func (r Risk) String() string {
 }
 
 func (engine) Classify(a Action, scope Scope) Grade {
-	if a.Where == Local {
-		// Writable roots are a remote idea. Local writes are low only inside
-		// the sandbox (or WritableRoots the caller set explicitly).
-		return gradeLocal(a, scope).Grade()
-	}
 	g := gradeRemote(a, normalizeScope(scope)).Grade()
 	if a.Root {
 		g = asRoot(g, "root")
@@ -172,90 +167,6 @@ func gradeRemote(a Action, scope Scope) partial {
 	}
 }
 
-func gradeLocal(a Action, scope Scope) partial {
-	env := &shellEnv{scope: scope, dir: firstNonEmpty(a.Dir, scope.Sandbox), local: true}
-	kind := strings.ToLower(strings.TrimSpace(a.Tool))
-	switch kind {
-	case "think":
-		return partial{cat: "local-read", risk: RiskReadOnly, prefix: "think", why: "think"}
-	case "read", "search":
-		return localRead(env, a.Path)
-	case "edit":
-		g := gradeFileWrite(env, a.Path, writeCreate)
-		if g.cat == "" {
-			return unk("local edit")
-		}
-		return g
-	case "delete":
-		return localDelete(env, a.Path)
-	case "move":
-		g := gradeFileWrite(env, a.Path, writeMutate)
-		if g.risk == RiskReadOnly || g.cat == "" {
-			return unk("local move")
-		}
-		return g
-	case "execute":
-		if strings.TrimSpace(a.Command) == "" {
-			return unk("empty execute")
-		}
-		g := env.script(a.Command)
-		if Rank(g.risk) < Rank(RiskLow) {
-			g.risk = RiskLow
-			g.cat = "local"
-			g.why = "local execute"
-		}
-		return g
-	case "fetch":
-		g := partial{cat: "network", risk: RiskMedium, prefix: "fetch", why: "fetch", curl: true}
-		if strings.TrimSpace(a.Command) != "" {
-			g = better(g, env.script(a.Command))
-		}
-		return g
-	default:
-		if strings.TrimSpace(a.Command) != "" {
-			a.Tool = "execute"
-			return gradeLocal(a, scope)
-		}
-		if a.Path != "" {
-			return localRead(env, a.Path)
-		}
-		return unk("unrecognized local tool")
-	}
-}
-
-func localRead(env *shellEnv, p string) partial {
-	if strings.TrimSpace(p) == "" {
-		return unk("missing path")
-	}
-	abs, ok := env.resolve(p)
-	inside := ok && env.scope.Sandbox != "" && localWithin(env.scope.Sandbox, abs)
-	if env.sensitive(p) {
-		g := sens(p)
-		g.prefix = prefixOfPath(env, p)
-		return g
-	}
-	if !ok {
-		return unk("unresolved path")
-	}
-	if inside {
-		return partial{cat: "local-read", risk: RiskReadOnly, prefix: prefixOfPath(env, p), why: "sandbox read"}
-	}
-	return partial{cat: "local", risk: RiskLow, prefix: prefixOfPath(env, p), why: "read outside sandbox"}
-}
-
-func localDelete(env *shellEnv, p string) partial {
-	if strings.TrimSpace(p) == "" {
-		return unk("missing path")
-	}
-	if !looksLiteral(p) {
-		return unk("unresolved path")
-	}
-	if criticalRaw(p) || env.criticalPath(p) || env.isDisk(p) || windowsCritical(p) {
-		return crit("delete", "delete "+p)
-	}
-	return partial{cat: "delete", risk: RiskHigh, prefix: prefixOfPath(env, p), why: "local delete"}
-}
-
 func gradeReadPath(env *shellEnv, p string) partial {
 	if strings.TrimSpace(p) == "" {
 		return unk("missing path")
@@ -300,8 +211,4 @@ func firstNonEmpty(a, b string) string {
 		return a
 	}
 	return b
-}
-
-func looksLiteral(p string) bool {
-	return !strings.Contains(p, "$") && !strings.Contains(p, "`")
 }

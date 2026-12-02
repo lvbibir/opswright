@@ -7,11 +7,9 @@ import (
 	"github.com/lvbibir/opswright/internal/ai/llm"
 )
 
-// An agent that does not remember a conversation the pane shows, as an
-// external one whose session could not be loaded or the built-in one
-// opening a conversation saved without its messages, is told it again:
-// its questions and answers, the tools it used named, the latest turns
-// that fit in replayMax bytes.
+// The built-in agent opening a conversation saved without its messages
+// is told it again: its questions and answers, the tools it used named,
+// the latest turns that fit in replayMax bytes.
 
 // replayMax bounds the conversation an agent is told again, in bytes.
 const replayMax = 32 << 10
@@ -91,36 +89,6 @@ func latestTurns(turns []chatTurn, max int) int {
 		start--
 	}
 	return start
-}
-
-// acpTranscript is the conversation in items as a new ACP session is
-// told it, at most about max bytes; empty when there is none.
-func acpTranscript(items []aiItem, max int) string {
-	turns := chatTurns(items)
-	if len(turns) == 0 {
-		return ""
-	}
-	start := latestTurns(turns, max)
-	var b strings.Builder
-	for _, t := range turns[start:] {
-		if t.user != "" {
-			b.WriteString("User: " + t.user + "\n")
-		}
-		if t.answer != "" {
-			b.WriteString("Assistant: " + t.answer + "\n")
-		}
-		b.WriteString("\n")
-	}
-	body, cut := strings.TrimSpace(b.String()), start > 0
-	if len(body) > max {
-		body, cut = strings.ToValidUTF8(body[:max], "")+"…", true
-	}
-	head := "This conversation so far, from an earlier session that has ended and that you do not otherwise remember. " +
-		"Take it as context for the new message; do not answer it again."
-	if cut {
-		head += " Its oldest part is left out."
-	}
-	return agent.WrapUntrusted("earlier conversation", head+"\n\n"+body)
 }
 
 // itemMessages are the built-in agent's messages rebuilt from items, for

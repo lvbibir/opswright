@@ -251,7 +251,6 @@ func TestAILayoutRestoresEmptySession(t *testing.T) {
 		t.Fatal("no AI pane")
 	}
 	ai.ai.mode = "review"
-	ai.ai.agent = "other"
 	ai.ai.provider = "prov1"
 	ai.ai.items = append(ai.ai.items, aiItem{kind: "user", text: "secret question"})
 	a.saveLayout()
@@ -280,7 +279,7 @@ func TestAILayoutRestoresEmptySession(t *testing.T) {
 	if got == nil || got.ai.sess != nil || len(got.ai.items) != 0 || got.s != nil {
 		t.Fatalf("restored AI %#v", got)
 	}
-	if got.ai.mode != "review" || got.ai.agent != "other" || got.ai.provider != "prov1" {
+	if got.ai.mode != "review" || got.ai.provider != "prov1" {
 		t.Fatalf("restored fields %+v", got.ai)
 	}
 	if restoredTerm == nil || restoredTerm.host.ID != term.host.ID || got.ai.link != restoredTerm.id {
@@ -452,7 +451,7 @@ func TestLayoutRestoreDoesNotDial(t *testing.T) {
 					A: &nodeSnap{
 						Split: "column", Ratio: 0.4,
 						A: &nodeSnap{Kind: "terminal", Host: ha.ID},
-						B: &nodeSnap{Kind: "ai", Host: ha.ID, Mode: "review", Agent: "other", Provider: "prov1"},
+						B: &nodeSnap{Kind: "ai", Host: ha.ID, Mode: "review", Provider: "prov1"},
 					},
 					B: &nodeSnap{
 						Split: "row", Ratio: 0.6,

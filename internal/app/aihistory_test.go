@@ -154,36 +154,6 @@ func TestChatHistory(t *testing.T) {
 	}
 }
 
-func TestChatOfExternalAgent(t *testing.T) {
-	a, _ := newTestApp(t)
-	h := savedHost(t, a, "web", "10.0.0.8")
-	session := &history.ACPSession{ID: "sess-1", Agent: "acp", Cwd: "/tmp/opswright-acp-1"}
-	conv := history.Conversation{ID: history.NewID(), Host: h.ID, Title: "deploy", Agent: "acp", ACP: session,
-		Items: []history.Item{{Kind: "user", Text: "deploy"}, {Kind: "text", Text: "done"}}}
-	old := history.Conversation{ID: history.NewID(), Host: h.ID, Title: "older", Agent: "acp",
-		Items: []history.Item{{Kind: "user", Text: "older"}}}
-	for _, cv := range []history.Conversation{old, conv} {
-		if err := a.chatHistory().Save(cv); err != nil {
-			t.Fatal(err)
-		}
-	}
-	id, _ := a.OpenAI(h.ID, openAt{}, 0)
-	a.OpenChat(id, conv.ID)
-	c := a.conns[id]
-	if c.ai.agent != "acp" || len(c.ai.items) != 2 || c.ai.acpSID != "sess-1" || c.ai.acpAgent != "acp" || c.ai.acpCwd != session.Cwd {
-		t.Fatalf("agent %q, %d items, session %q of %q in %q", c.ai.agent, len(c.ai.items), c.ai.acpSID, c.ai.acpAgent, c.ai.acpCwd)
-	}
-	// Saving keeps the session; opening one saved without it has none.
-	a.OpenChat(id, old.ID)
-	if c.ai.conv != old.ID || c.ai.acpSID != "" || c.ai.acpCwd != "" {
-		t.Fatalf("opened %q with session %q", c.ai.conv, c.ai.acpSID)
-	}
-	saved, err := a.chatHistory().Load(h.ID, conv.ID)
-	if err != nil || saved.ACP == nil || *saved.ACP != *session {
-		t.Fatalf("saved session %+v, %v", saved.ACP, err)
-	}
-}
-
 // TestChatSavedWithoutMessages checks that the built-in agent opening a
 // conversation saved without its messages is told it again.
 func TestChatSavedWithoutMessages(t *testing.T) {
@@ -192,7 +162,7 @@ func TestChatSavedWithoutMessages(t *testing.T) {
 	consentHost(t, a, h.ID)
 	model := &recModel{}
 	a.newModel = func(*conn) agent.Streamer { return model }
-	conv := history.Conversation{ID: history.NewID(), Host: h.ID, Title: "disk", Agent: "builtin",
+	conv := history.Conversation{ID: history.NewID(), Host: h.ID, Title: "disk",
 		Items: []history.Item{{Kind: "user", Text: "why is the disk full"}, {Kind: "think", Text: "hm"}, {Kind: "text", Text: "logs fill it"},
 			{Kind: "tool", Tool: &agent.ToolCard{Name: "run_command", Command: "du -sh /var/log", Phase: "done"}}, {Kind: "err", Text: "timeout"}}}
 	if err := a.chatHistory().Save(conv); err != nil {

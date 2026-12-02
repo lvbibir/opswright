@@ -216,9 +216,6 @@ func (a *App) restoreLayoutNode(n *nodeSnap, mapping map[int]*layout.Node, links
 	}
 	seen[n.Kind] = true
 	if c.ai != nil {
-		if n.Agent != "" {
-			c.ai.agent = n.Agent
-		}
 		if n.Mode != "full" {
 			c.ai.mode = n.Mode
 		}

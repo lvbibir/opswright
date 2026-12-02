@@ -38,11 +38,6 @@ func TestAIPaneLayout(t *testing.T) {
 			t.Fatalf("%q still shows", gone)
 		}
 	}
-	head := mustFind(t, tt, "Close Pane")
-	backend := mustFind(t, tt, "Built-in")
-	if backend.Y > head.Y+head.H || backend.Y+backend.H < head.Y {
-		t.Fatal("backend not in header")
-	}
 	perm := mustFind(t, tt, "Permission")
 	input := mustFind(t, tt, "Ask about this host")
 	model := mustFind(t, tt, "Model")
@@ -312,23 +307,20 @@ func TestAIPaneNarrow(t *testing.T) {
 	}
 	tt.Frame()
 	tt.Frame()
-	for _, s := range []string{"Review", "lab-model", "Built-in", "Split Right"} {
+	for _, s := range []string{"Review", "lab-model", "Split Right"} {
 		if !tt.HasText(s) {
 			t.Errorf("wide pane misses %q: %q", s, tt.Texts())
 		}
 	}
-	tt.SetSize(540, 600) // a pane under aiHeadWidth
+	tt.SetSize(540, 600) // a narrow pane
 	tt.Frame()
 	tt.Frame()
-	if w := a.paneBounds[a.focused().id].W; w >= aiHeadWidth {
-		t.Fatalf("pane %v wide", w)
-	}
-	for _, s := range []string{"Review", "lab-model", "Built-in", "Split Right"} {
+	for _, s := range []string{"Review", "lab-model"} {
 		if slices.Contains(tt.Texts(), s) {
 			t.Errorf("narrow pane shows %q: %q", s, tt.Texts())
 		}
 	}
-	for _, s := range []string{"Permission: Review", "Model: lab-model", "Thinking level: Auto", "Assistant backend: Built-in", "More Actions"} {
+	for _, s := range []string{"Permission: Review", "Model: lab-model", "Thinking level: Auto", "More Actions"} {
 		if !tt.HasText(s) {
 			t.Errorf("narrow pane misses %q: %q", s, tt.Texts())
 		}

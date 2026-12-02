@@ -596,11 +596,6 @@ type App struct {
 	consent  *consentAsk
 	prov     *providerForm
 	provOpen bool
-	acpForm  *acpForm
-	acpOpen  bool
-	acpWG    sync.WaitGroup
-	// acpProbes are the configured ACP agents' selectors, by agent id.
-	acpProbes map[string]*acpProbe
 	// provDelete asks before removing a provider and its keychain key.
 	provDeleting bool
 	provDeleteID string
@@ -845,18 +840,14 @@ func (a *App) ApplySettings(s settings.Settings) error {
 		if c.ai == nil {
 			continue
 		}
-		oldACP, _ := old.ACP(c.ai.agent)
-		newACP, _ := s.ACP(c.ai.agent)
-		all := settings.IsACP(c.ai.agent) && !oldACP.SameLaunch(newACP) ||
-			old.AIReviewProvider != s.AIReviewProvider || old.AIReviewKind != s.AIReviewKind ||
+		all := old.AIReviewProvider != s.AIReviewProvider || old.AIReviewKind != s.AIReviewKind ||
 			old.AIReviewModel != s.AIReviewModel || old.AIReviewStrictness != s.AIReviewStrictness ||
 			old.AIRedact != s.AIRedact || old.AIDefaultMode != s.AIDefaultMode
-		if all || c.ai.agent == "builtin" && !reflect.DeepEqual(providerIn(old, c.ai.provider), providerIn(s, c.ai.provider)) || !reflect.DeepEqual(providerIn(old, old.AIReviewProvider), providerIn(s, s.AIReviewProvider)) {
+		if all || !reflect.DeepEqual(providerIn(old, c.ai.provider), providerIn(s, c.ai.provider)) || !reflect.DeepEqual(providerIn(old, old.AIReviewProvider), providerIn(s, s.AIReviewProvider)) {
 			a.invalidateAI(c)
-		} else if c.ai.agent == "builtin" && old.MaxToolCalls() != s.MaxToolCalls() {
+		} else if old.MaxToolCalls() != s.MaxToolCalls() {
 			// The built-in agent reads the limit as a turn starts or
-			// continues, so the turn running is left to finish; an
-			// external agent counts its own calls.
+			// continues, so the turn running is left to finish.
 			c.ai.dirty = true
 		}
 	}
@@ -1053,8 +1044,6 @@ func (a *App) Close() {
 		}
 		c.close()
 	}
-	a.stopACPProbes()
-	a.waitACP()
 	a.awake.Close()
 	a.clipAsk = nil
 	a.xfer = xferState{}
@@ -1134,11 +1123,7 @@ func (a *App) makeConn(hostID string, kind layout.Kind, link int) (*conn, error)
 		c.temp = h.ID
 	}
 	if kind == layout.AI {
-		agentName := a.settings.AIDefaultAgent
-		if agentName == "" || !hasSSH(h) {
-			agentName = "builtin"
-		}
-		c.ai = &aiState{agent: agentName, link: link, provider: a.defaultProvider()}
+		c.ai = &aiState{link: link, provider: a.defaultProvider()}
 		a.conns[c.id] = c
 		return c, nil
 	}

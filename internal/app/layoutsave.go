@@ -43,7 +43,6 @@ type nodeSnap struct {
 	// Path is accepted only to identify legacy files; it is never populated.
 	Path     string `json:"path,omitempty"`
 	Link     int    `json:"link,omitempty"`
-	Agent    string `json:"agent,omitempty"`
 	Mode     string `json:"mode,omitempty"`
 	Provider string `json:"provider,omitempty"`
 	Model    string `json:"model,omitempty"`
@@ -115,7 +114,7 @@ func (a *App) snapNode(n *layout.Node) *nodeSnap {
 	}
 	s := &nodeSnap{ID: n.ID, Kind: c.kind.String(), Host: host}
 	if c.ai != nil {
-		s.Agent, s.Mode, s.Provider, s.Model, s.Effort = c.ai.agent, c.ai.mode, c.ai.provider, c.ai.model, c.ai.effort
+		s.Mode, s.Provider, s.Model, s.Effort = c.ai.mode, c.ai.provider, c.ai.model, c.ai.effort
 		if s.Mode == "full" {
 			s.Mode = ""
 		}

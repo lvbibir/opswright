@@ -100,7 +100,6 @@ func TestReviewExecutionContext(t *testing.T) {
 		wantWhere    Where
 	}{
 		{"remote root", Remote, "/", "/", Remote},
-		{"local redacted directory", Local, "/tmp/password=fake-context-secret", "/tmp/password=[REDACTED]", Local},
 		{"default remote unknown directory", "", "", "unknown", Remote},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

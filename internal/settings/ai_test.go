@@ -10,7 +10,7 @@ import (
 
 func TestAIDefaults(t *testing.T) {
 	s := Default()
-	if s.AIDefaultAgent != "builtin" || s.AIDefaultMode != "ask" || s.AIReviewProvider != "" {
+	if s.AIDefaultMode != "ask" || s.AIReviewProvider != "" {
 		t.Fatalf("defaults %+v", s)
 	}
 	if s.AIContextLines != 200 || s.AIAuditRetentionDays != 90 || !s.AIRedact || s.AIRequestTimeout != DefaultAIRequestTimeout {
@@ -23,7 +23,6 @@ func TestAIDefaults(t *testing.T) {
 
 func TestAINormalize(t *testing.T) {
 	s := Default()
-	s.AIDefaultAgent = "  "
 	s.AIDefaultMode = "nope"
 	s.AIContextLines = 3
 	s.AIAuditRetentionDays = 0
@@ -32,7 +31,7 @@ func TestAINormalize(t *testing.T) {
 	s.AIDefaultProvider = "missing"
 	s.AIProviders = []AIProvider{{ID: "p", Name: "n", BaseURL: "https://example.test/v1", Model: "m"}}
 	s.Normalize()
-	if s.AIDefaultAgent != "builtin" || s.AIDefaultMode != "ask" || s.AIContextLines != 50 || s.AIAuditRetentionDays != 90 || s.AIRequestTimeout != AIRequestTimeoutMin {
+	if s.AIDefaultMode != "ask" || s.AIContextLines != 50 || s.AIAuditRetentionDays != 90 || s.AIRequestTimeout != AIRequestTimeoutMin {
 		t.Fatalf("normalized %+v", s)
 	}
 	if s.AIReviewProvider != "" {
@@ -63,7 +62,7 @@ func TestAINormalize(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "s.json")
 	os.WriteFile(p, []byte(`{"theme":"dark"}`), 0o600)
 	got, err := Load(p)
-	if err != nil || got.AIDefaultAgent != "builtin" || got.AIDefaultMode != "ask" || got.AIContextLines != 200 || !got.AIRedact || got.AIAuditRetentionDays != 90 || got.AIRequestTimeout != DefaultAIRequestTimeout {
+	if err != nil || got.AIDefaultMode != "ask" || got.AIContextLines != 200 || !got.AIRedact || got.AIAuditRetentionDays != 90 || got.AIRequestTimeout != DefaultAIRequestTimeout {
 		t.Fatalf("old file %+v %v", got, err)
 	}
 }
@@ -71,7 +70,6 @@ func TestAINormalize(t *testing.T) {
 func TestAIProviderRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "s.json")
 	s := Default()
-	s.AIDefaultAgent = "builtin"
 	s.AIDefaultMode = "review"
 	s.AIReviewProvider = "p1"
 	s.AIContextLines = 80

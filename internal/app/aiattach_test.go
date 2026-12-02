@@ -176,17 +176,6 @@ func TestAIPaneAttachments(t *testing.T) {
 		t.Fatal("the composer took no drop")
 	}
 	waitFor(t, tt, "dropped", func() bool { return slices.Equal(names(), []string{"notes.txt"}) })
-
-	cn.ai.agent = "acp"
-	img, err := readAttach(shot)
-	if err != nil {
-		t.Fatal(err)
-	}
-	a.addAttach(cn, img)
-	tt.Frame()
-	if len(cn.ai.attach) != 1 || !tt.HasText("“shot.png” can’t be attached: this agent reads text files only.") {
-		t.Fatalf("ACP took an image: %d %q", len(cn.ai.attach), tt.Texts())
-	}
 }
 
 // TestAIPasteAttachments checks what a paste into the question attaches:

@@ -394,26 +394,23 @@ func TestMaxToolCallsValue(t *testing.T) {
 	}
 }
 
-// TestMaxToolCallsSettingKeepsRunningTurns: the limit reaches a built-in
-// pane at its next turn without stopping the one it is running, and an
-// external agent, which counts its own calls, is left alone.
+// TestMaxToolCallsSettingKeepsRunningTurns: the limit reaches a pane at
+// its next turn without stopping the one it is running.
 func TestMaxToolCallsSettingKeepsRunningTurns(t *testing.T) {
 	a, _ := newTestApp(t)
-	stopped := map[int]bool{}
-	for id, agentID := range map[int]string{1: "builtin", 2: "acp"} {
-		a.conns[id] = &conn{id: id, ai: &aiState{agent: agentID, running: true, cancel: func() { stopped[id] = true }}}
-	}
+	stopped := false
+	a.conns[1] = &conn{id: 1, ai: &aiState{running: true, cancel: func() { stopped = true }}}
 	one := 1
 	s := a.Settings()
 	s.AIMaxToolCalls = &one
 	if err := a.ApplySettings(s); err != nil {
 		t.Fatal(err)
 	}
-	if stopped[1] || stopped[2] {
-		t.Fatalf("changing the limit stopped turns: %v", stopped)
+	if stopped {
+		t.Fatal("changing the limit stopped the running turn")
 	}
-	if !a.conns[1].ai.dirty || a.conns[2].ai.dirty {
-		t.Fatalf("built-in dirty %v, external dirty %v", a.conns[1].ai.dirty, a.conns[2].ai.dirty)
+	if !a.conns[1].ai.dirty {
+		t.Fatal("the new limit did not reach the pane")
 	}
 }
 

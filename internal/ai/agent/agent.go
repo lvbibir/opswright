@@ -82,7 +82,6 @@ type ToolCard struct {
 	Name     string
 	Category string
 	Risk     string
-	Where    string
 	Command  string
 	Path     string
 	Dir      string
@@ -405,7 +404,7 @@ func (s *Session) execOne(ctx context.Context, call llm.ToolCall, emit func(Even
 			// A failed read must not become a new-file write: that would
 			// pass a zero version and overwrite whatever is there.
 			card := ToolCard{
-				ID: call.ID, Name: call.Name, Where: string(act.Where), Path: act.Path,
+				ID: call.ID, Name: call.Name, Path: act.Path,
 				Phase: "done", Exit: 1, Output: err.Error(),
 			}
 			if s.auditRefused(emit, card, err) {
@@ -430,7 +429,7 @@ func (s *Session) execOne(ctx context.Context, call llm.ToolCall, emit func(Even
 	verdict, err := s.gate.Authorize(ctx, act, diff)
 	if err != nil {
 		if ctx.Err() == nil && s.auditRefused(emit, ToolCard{
-			ID: call.ID, Name: call.Name, Where: string(act.Where), Command: act.Command,
+			ID: call.ID, Name: call.Name, Command: act.Command,
 			Path: act.Path, Dir: act.Dir, Diff: diff,
 		}, err) {
 			return nil
@@ -443,7 +442,6 @@ func (s *Session) execOne(ctx context.Context, call llm.ToolCall, emit func(Even
 		Name:     call.Name,
 		Category: string(verdict.Category),
 		Risk:     riskName(verdict.Risk),
-		Where:    string(act.Where),
 		Command:  act.Command,
 		Path:     act.Path,
 		Dir:      act.Dir,

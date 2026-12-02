@@ -67,10 +67,6 @@ func catRank(c Category) int {
 		return 4
 	case "low-write":
 		return 3
-	case "local":
-		return 2
-	case "local-read":
-		return 1
 	case "read":
 		return 1
 	default:
@@ -113,7 +109,6 @@ const maxDepth = 8
 type shellEnv struct {
 	scope Scope
 	dir   string
-	local bool
 	depth int
 }
 
@@ -123,9 +118,6 @@ func (e *shellEnv) clone() *shellEnv {
 }
 
 func (e *shellEnv) resolve(raw string) (string, bool) {
-	if e.local {
-		return resolveLocal(raw, e.dir, e.scope.Sandbox)
-	}
 	return resolveRemote(raw, e.dir, e.scope.Home)
 }
 
@@ -147,23 +139,6 @@ func (e *shellEnv) isDisk(raw string) bool {
 }
 
 func (e *shellEnv) writable(abs string) bool {
-	if e.local {
-		if e.scope.Sandbox != "" && localWithin(e.scope.Sandbox, abs) {
-			return true
-		}
-		for _, r := range e.scope.WritableRoots {
-			if isWinPath(abs) || isWinPath(r) {
-				if localWithin(r, abs) {
-					return true
-				}
-				continue
-			}
-			if withinPOSIX(r, toSlash(abs)) || localWithin(r, abs) {
-				return true
-			}
-		}
-		return false
-	}
 	s := toSlash(abs)
 	for _, r := range e.scope.WritableRoots {
 		if withinPOSIX(r, s) {
@@ -776,7 +751,7 @@ func baseName(s string) string {
 func raise(inner partial, floor Risk, elev Category) partial {
 	if Rank(inner.risk) < Rank(floor) {
 		inner.risk = floor
-		if elev != "" && (inner.cat == "read" || inner.cat == "local-read" || inner.cat == "") {
+		if elev != "" && (inner.cat == "read" || inner.cat == "") {
 			inner.cat = elev
 		}
 		if inner.why == "" {

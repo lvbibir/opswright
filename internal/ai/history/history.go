@@ -47,28 +47,14 @@ type Conversation struct {
 	ID       string    `json:"id"`
 	Host     string    `json:"host"`
 	Title    string    `json:"title"`
-	Agent    string    `json:"agent,omitempty"`
 	Provider string    `json:"provider,omitempty"`
 	Model    string    `json:"model,omitempty"`
 	Effort   string    `json:"effort,omitempty"`
 	Created  time.Time `json:"created"`
 	Updated  time.Time `json:"updated"`
 	Items    []Item    `json:"items"`
-	// Messages are the built-in agent's, without its system prompt; nil
-	// for an external agent, which keeps its own.
+	// Messages are the built-in agent's, without its system prompt.
 	Messages []llm.Message `json:"messages,omitempty"`
-	// ACP is the external agent's session that last carried the
-	// conversation on, to load again; nil when none did, as in files
-	// saved before it was kept.
-	ACP *ACPSession `json:"acp,omitempty"`
-}
-
-// ACPSession is an external agent's session: its ID, the agent (the
-// pane's backend) it belongs to and the sandbox it ran in.
-type ACPSession struct {
-	ID    string `json:"id"`
-	Agent string `json:"agent"`
-	Cwd   string `json:"cwd,omitempty"`
 }
 
 // Item is one entry of the timeline: a question (user), an answer
@@ -90,7 +76,6 @@ type File struct {
 type Summary struct {
 	ID       string    `json:"id"`
 	Title    string    `json:"title"`
-	Agent    string    `json:"agent,omitempty"`
 	Provider string    `json:"provider,omitempty"`
 	Model    string    `json:"model,omitempty"`
 	Created  time.Time `json:"created"`
@@ -217,7 +202,7 @@ func (st *Store) Save(c Conversation) error {
 		return err
 	}
 	list = slices.DeleteFunc(list, func(s Summary) bool { return s.ID == c.ID })
-	list = append([]Summary{{ID: c.ID, Title: c.Title, Agent: c.Agent, Provider: c.Provider, Model: c.Model, Created: c.Created, Updated: c.Updated}}, list...)
+	list = append([]Summary{{ID: c.ID, Title: c.Title, Provider: c.Provider, Model: c.Model, Created: c.Created, Updated: c.Updated}}, list...)
 	var gone []Summary
 	if len(list) > MaxPerHost {
 		list, gone = list[:MaxPerHost], list[MaxPerHost:]

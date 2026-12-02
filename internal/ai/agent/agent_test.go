@@ -34,7 +34,7 @@ func TestTurnRunsCommandAndShowsOutput(t *testing.T) {
 		t.Fatalf("requests %d tools %d", len(model.reqs), len(model.reqs[0].Tools))
 	}
 	done := lastCard(t, ev)
-	if done.Phase != "done" || done.Command != "df -h" || done.Where != "remote" || done.Verdict != "auto" || done.Exit != 3 || !done.Run {
+	if done.Phase != "done" || done.Command != "df -h" || done.Verdict != "auto" || done.Exit != 3 || !done.Run {
 		t.Fatalf("%+v", done)
 	}
 	if !strings.Contains(done.Output, "Filesystem") || !strings.Contains(joined(ev), "About half full.") {

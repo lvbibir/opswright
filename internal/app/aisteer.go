@@ -11,11 +11,11 @@ import (
 var errAIStopUnconfirmed = errors.New("ai: could not confirm the previous turn stopped")
 
 type aiSteer struct {
-	input                        string
-	files                        []*aiAttach
-	gen, turn, link              int
-	conv, agent, provider, model string
-	effort                       string
+	input                 string
+	files                 []*aiAttach
+	gen, turn, link       int
+	conv, provider, model string
+	effort                string
 }
 
 // steerAI submits the composer's current draft when a turn is still running.
@@ -27,7 +27,7 @@ func (a *App) steerAI(c *conn) {
 		return
 	}
 	s.steer = &aiSteer{input: s.input, files: cloneAIAttach(s.attach), gen: s.gen, turn: s.turn, link: s.link,
-		conv: s.conv, agent: s.agent, provider: s.provider, model: s.model, effort: s.effort}
+		conv: s.conv, provider: s.provider, model: s.model, effort: s.effort}
 	s.interrupting = true
 	s.attachGen++
 	s.cancel()
@@ -44,7 +44,7 @@ func (a *App) revokeAISteer(c *conn) {
 func (st *aiSteer) matches(c *conn) bool {
 	s := c.ai
 	return st != nil && st.gen == s.gen && st.turn == s.turn && st.link == s.link && st.conv == s.conv &&
-		st.agent == s.agent && st.provider == s.provider && st.model == s.model && st.effort == s.effort &&
+		st.provider == s.provider && st.model == s.model && st.effort == s.effort &&
 		st.input == s.input && reflect.DeepEqual(st.files, s.attach)
 }
 

@@ -32,9 +32,7 @@ func TestDecide(t *testing.T) {
 	crit := grade("rm -rf /")
 	unk := grade("foobar")
 	curl := grade("curl http://example.com")
-	localLow := Grade{Category: "local", Risk: RiskLow, Prefix: "/tmp"}
 	pager := grade("git -c core.pager='rm -rf /' log")
-	localUnk := eng.Classify(Action{Where: Local, Tool: "execute", Command: "foobar"}, Scope{Sandbox: t.TempDir()})
 
 	cases := []tc{
 		{"ask readonly", ModeAsk, ro, false, Allow, ByRule, false, false, false},
@@ -49,7 +47,6 @@ func TestDecide(t *testing.T) {
 		{"ask curl similar", ModeAsk, curl, false, Ask, ByRule, true, false, false},
 		{"ask critical red", ModeAsk, crit, false, Ask, ByRule, false, false, true},
 		{"ask unknown", ModeAsk, unk, false, Ask, ByRule, false, false, false},
-		{"ask local low", ModeAsk, localLow, false, Ask, ByRule, true, false, false},
 		{"ask invalid mode", Mode(""), ro, false, Allow, ByRule, false, false, false},
 		{"ask invalid on write", Mode("nope"), write, false, Ask, ByRule, false, true, false},
 
@@ -68,13 +65,11 @@ func TestDecide(t *testing.T) {
 		{"review network", ModeReview, net, true, Review, ByRule, false, false, false},
 		{"review critical asks the user", ModeReview, crit, true, Ask, ByRule, false, false, true},
 		{"review unknown", ModeReview, unk, true, Review, ByRule, false, false, false},
-		{"review local low with reviewer", ModeReview, localLow, true, Review, ByRule, true, false, false},
 
 		{"full readonly", ModeFull, ro, false, Allow, ByFull, false, false, false},
 		{"full service", ModeFull, svc, false, Allow, ByFull, false, false, false},
 		{"full delete", ModeFull, del, false, Allow, ByFull, false, false, false},
 		{"full unknown runs red", ModeFull, unk, false, Allow, ByFull, false, false, true},
-		{"full local unknown runs red", ModeFull, localUnk, false, Allow, ByFull, false, false, true},
 		{"full write diff", ModeFull, write, false, Allow, ByFull, false, true, false},
 		{"full critical allows red", ModeFull, crit, true, Allow, ByFull, false, false, true},
 		{"full low", ModeFull, low, false, Allow, ByFull, false, true, false},

@@ -157,8 +157,8 @@ func TestTelnetAssistant(t *testing.T) {
 	if term == nil || ai == nil || ai.ai.link != term.id {
 		t.Fatalf("terminal %v assistant %v", term, ai)
 	}
-	if aiTarget(ai.host) != agent.TargetDevice || ai.ai.agent != "builtin" {
-		t.Fatalf("target %v agent %q", aiTarget(ai.host), ai.ai.agent)
+	if aiTarget(ai.host) != agent.TargetDevice {
+		t.Fatalf("target %v", aiTarget(ai.host))
 	}
 	waitFor(t, tt, "the prompt", func() bool {
 		return term.s.Status().State == session.Connected && strings.Contains(term.s.Term.ScreenText(), "switch#")
@@ -216,8 +216,7 @@ func TestTelnetAssistant(t *testing.T) {
 }
 
 // TestTerminalAssistantHosts: an assistant opens on this computer and on
-// a serial host whose port is open, where it types into the terminal,
-// and an external agent, whose tools need SSH, is refused there.
+// a serial host whose port is open, where it types into the terminal.
 func TestTerminalAssistantHosts(t *testing.T) {
 	a, _ := newTestApp(t)
 	id, err := a.OpenAI(localID, openAt{}, 0)
@@ -247,15 +246,5 @@ func TestTerminalAssistantHosts(t *testing.T) {
 	aiID, err := a.OpenAI(sr.ID, openAt{pane: pane, edge: layout.Right}, term)
 	if err != nil || a.conns[aiID].kind != layout.AI {
 		t.Fatalf("assistant on an open serial port: %v", err)
-	}
-
-	c = a.conns[aiID]
-	if err := a.grantConsent(sr.ID); err != nil {
-		t.Fatal(err)
-	}
-	c.ai.agent = "acp:someone"
-	a.SendAI(aiID, "hello")
-	if n := len(c.ai.items); n == 0 || c.ai.items[n-1].text != "acp-ssh" {
-		t.Fatalf("external agent on serial: %+v", c.ai.items)
 	}
 }

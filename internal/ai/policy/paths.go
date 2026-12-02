@@ -2,14 +2,13 @@ package policy
 
 import (
 	"path"
-	"path/filepath"
 	"strings"
 	"unicode"
 )
 
-// Remote paths are POSIX. Local paths use filepath, and also accept
-// Windows drive and UNC forms when the agent runs on Windows (the
-// helper understands those forms on every GOOS so tests can feed both).
+// Remote paths are POSIX, and also accept Windows drive and UNC forms
+// when the agent runs on Windows (the helper understands those forms on
+// every GOOS so tests can feed both).
 
 func normalizeScope(s Scope) Scope {
 	if s.Home != "" {
@@ -91,40 +90,6 @@ func resolveRemote(raw, dir, home string) (string, bool) {
 	return path.Clean(p), true
 }
 
-func resolveLocal(raw, dir, sandbox string) (string, bool) {
-	p := strings.TrimSpace(raw)
-	if p == "" || p == "~" || strings.HasPrefix(p, "~/") || strings.HasPrefix(p, `~\`) {
-		return "", false
-	}
-	if strings.Contains(p, "$") {
-		return "", false
-	}
-	if isWinPath(p) || ((p == "" || !filepath.IsAbs(p)) && (isWinPath(dir) || (dir == "" && isWinPath(sandbox)))) {
-		if !isWinPath(p) {
-			base := dir
-			if base == "" {
-				base = sandbox
-			}
-			if base == "" {
-				return "", false
-			}
-			p = strings.TrimRight(base, `/\`) + `\` + p
-		}
-		return cleanWin(p), true
-	}
-	if !filepath.IsAbs(p) {
-		base := dir
-		if base == "" {
-			base = sandbox
-		}
-		if base == "" {
-			return "", false
-		}
-		p = filepath.Join(base, p)
-	}
-	return filepath.Clean(p), true
-}
-
 func isWinPath(p string) bool {
 	if len(p) >= 3 && isLetter(p[0]) && p[1] == ':' && (p[2] == '\\' || p[2] == '/') {
 		return true
@@ -195,38 +160,6 @@ func withinPOSIX(root, target string) bool {
 		return strings.HasPrefix(target, "/")
 	}
 	return target == root || strings.HasPrefix(target, root+"/")
-}
-
-func localWithin(root, target string) bool {
-	if root == "" || target == "" {
-		return false
-	}
-	if isWinPath(root) || isWinPath(target) {
-		if !isWinPath(root) || !isWinPath(target) {
-			return false
-		}
-		return winWithin(root, target)
-	}
-	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(target))
-	if err != nil {
-		return false
-	}
-	return rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator)))
-}
-
-func winWithin(root, target string) bool {
-	r := strings.TrimRight(cleanWin(root), `\`)
-	t := cleanWin(target)
-	if r == "" || t == "" {
-		return false
-	}
-	if strings.EqualFold(t, r) {
-		return true
-	}
-	if len(t) <= len(r) || t[len(r)] != '\\' {
-		return false
-	}
-	return strings.EqualFold(t[:len(r)], r)
 }
 
 // sensitivePatterns are the built-in secret paths plus Scope.Sensitive.
@@ -469,20 +402,6 @@ var criticalTops = map[string]bool{
 	"/media": true, "/srv": true,
 	"/System": true, "/Users": true, "/Applications": true, "/Volumes": true,
 	"/private": true, "/Library": true,
-}
-
-// windowsCritical is a local delete of a drive root or of Windows itself.
-// Remote paths are POSIX and never come here.
-func windowsCritical(p string) bool {
-	if !isWinPath(p) {
-		return false
-	}
-	s := strings.ToLower(toSlash(cleanWin(p)))
-	if len(s) < 2 || s[1] != ':' {
-		return false
-	}
-	rest := strings.Trim(s[2:], "/")
-	return rest == "" || rest == "windows" || strings.HasPrefix(rest, "windows/")
 }
 
 func criticalRaw(s string) bool {

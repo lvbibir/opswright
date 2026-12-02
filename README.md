@@ -60,7 +60,7 @@ Opswright is a native desktop SSH / SFTP client for Windows, bringing terminals,
 
 - **AI assistant**
   - Run commands and edit files through a dedicated assistant for each host, over SSH, Telnet, serial or a local terminal, with conversations saved per host
-  - Connect AI providers, or use ACP agents detected on this computer (Claude Code, Codex, Grok, Gemini CLI and more), several at once, each with the models and thinking levels it offers; their work stays on the remote host
+  - Connect AI providers, with the models and thinking levels each offers; their work stays on the remote host
   - Paste images and files as attachments
   - Choose Ask, Review or Full access mode, with a configurable review model, tool-call limit per turn and request timeout
 
