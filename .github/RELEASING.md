@@ -19,7 +19,8 @@ Settings → Secrets and variables → Actions → Repository secrets 中按需�
 2. `go tool mygo build` 构建并（配置了私钥时）签署 Windows（amd64）产物
 3. 构建时把发布说明写入更新清单，供应用内更新窗口显示；验证更新清单有签名且带说明
 4. 所有平台构建成功且 CI 通过后，汇总全部安装包、更新归档、delta 与更新清单，
-   生成 `SHA256SUMS`，在发布说明后追加下载链接，先建草稿上传全部资产，再自动发布为 latest
+   核对更新清单点名的更新归档与 delta 都在资产中，生成 `SHA256SUMS`，在发布说明后追加
+   下载链接，先建草稿上传全部资产，再自动发布为 latest
 
 Windows amd64 在 `windows-latest` 运行器上原生构建。
 

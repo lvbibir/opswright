@@ -4,8 +4,10 @@ name: Release
 # every platform, signs the update manifests, waits for ci.yml to pass on
 # the tag, then publishes the release as latest with every asset at once:
 # MyGo's GitHub Releases channel reads update-<os>-<arch>.json from
-# releases/latest/download/. The notes come from cliff.toml: the release
-# gets them with download links, the update window without.
+# releases/latest/download/, and the archive that manifest names, which
+# installed apps install in place, must be an asset of the same release.
+# The notes come from cliff.toml: the release gets them with download
+# links, the update window without.
 #
 # Required signing secret: see .github/RELEASING.md
 # Installed apps reject unsigned updates.
@@ -186,10 +188,19 @@ jobs:
           shopt -s nullglob
           dir="build/${{ matrix.goos }}-${{ matrix.goarch }}"
           mkdir -p dist
-          files=("$dir"/*-setup-*.exe "$dir"/*-portable.zip "$dir"/*.delta "$dir"/update-*.json)
+          files=("$dir"/*-setup-*.exe "$dir"/*-portable.zip "$dir"/*.tar.gz "$dir"/*.delta "$dir"/update-*.json)
           [ "${#files[@]}" -gt 0 ] || { echo "::error::No release assets found"; exit 1; }
           cp "${files[@]}" dist/
           ls -la dist
+      - name: Check the manifest's update files are assets
+        run: |
+          m="dist/update-${{ matrix.goos }}-${{ matrix.goarch }}.json"
+          # The archive and the deltas are this release's ("previous" names
+          # other releases); jq fails the step when it cannot read them.
+          names="$(jq -r '[.url, (.deltas[]?.url)] | .[] | split("/") | last' "$m")"
+          for name in $names; do
+            [ -f "dist/$name" ] || { echo "::error::$m names $name, which no asset matches"; exit 1; }
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: assets-${{ matrix.goos }}-${{ matrix.goarch }}
