@@ -284,8 +284,10 @@ func TestSettingsLanguageAndTheme(t *testing.T) {
 	a.p.SetLocale = func(l string) { locs = append(locs, l); tt.SetLocale(l) }
 	a.openSettings(prefAppearance)
 	tt.Frame()
-	mustClick(t, tt, "Dark")
-	if a.Settings().Theme != "dark" || len(themes) == 0 {
+	// The default theme is dark now, so choosing that row changes nothing
+	// and notifies no one: choose the other one.
+	mustClick(t, tt, "Light")
+	if a.Settings().Theme != "light" || len(themes) == 0 {
 		t.Errorf("theme %q, calls %v", a.Settings().Theme, themes)
 	}
 	s := a.Settings()

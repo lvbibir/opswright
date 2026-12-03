@@ -75,16 +75,18 @@ func TestCommandPalette(t *testing.T) {
 	tt.Frame()
 
 	// Down chooses the next row: "Dark" the theme, then the schemes
-	// with a word "Dark".
+	// with a word "Dark". Enter must choose the scheme, not the theme
+	// row: the theme comes back unchanged, whatever it was.
 	openPaletteTyped(t, a, tt, "dark")
+	before := a.settings.Theme
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyDown)
 	tt.Key(0, ui.KeyUp)
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	tt.Frame()
-	if a.settings.TerminalScheme != "solarized-dark" || a.settings.Theme == "dark" {
-		t.Fatalf("scheme %q, theme %q", a.settings.TerminalScheme, a.settings.Theme)
+	if a.settings.TerminalScheme != "solarized-dark" || a.settings.Theme != before {
+		t.Fatalf("scheme %q, theme %q, want %q", a.settings.TerminalScheme, a.settings.Theme, before)
 	}
 
 	// Hosts are found by name; a click runs a row.
