@@ -6766,6 +6766,126 @@ func (msgs Messages) AiRiskUnknown() string {
 	return Catalog.Format(msgs.locale, "aiRiskUnknown", nil)
 }
 
+// AiCategoryRead says "Read"
+// in the language the app shows.
+func AiCategoryRead() string { return In(i18n.Locale()).AiCategoryRead() }
+
+// AiCategoryRead says "Read"
+// in the language of msgs.
+func (msgs Messages) AiCategoryRead() string {
+	return Catalog.Format(msgs.locale, "aiCategoryRead", nil)
+}
+
+// AiCategorySensitiveRead says "Sensitive read"
+// in the language the app shows.
+func AiCategorySensitiveRead() string { return In(i18n.Locale()).AiCategorySensitiveRead() }
+
+// AiCategorySensitiveRead says "Sensitive read"
+// in the language of msgs.
+func (msgs Messages) AiCategorySensitiveRead() string {
+	return Catalog.Format(msgs.locale, "aiCategorySensitiveRead", nil)
+}
+
+// AiCategoryLowWrite says "Low write"
+// in the language the app shows.
+func AiCategoryLowWrite() string { return In(i18n.Locale()).AiCategoryLowWrite() }
+
+// AiCategoryLowWrite says "Low write"
+// in the language of msgs.
+func (msgs Messages) AiCategoryLowWrite() string {
+	return Catalog.Format(msgs.locale, "aiCategoryLowWrite", nil)
+}
+
+// AiCategoryWrite says "Write"
+// in the language the app shows.
+func AiCategoryWrite() string { return In(i18n.Locale()).AiCategoryWrite() }
+
+// AiCategoryWrite says "Write"
+// in the language of msgs.
+func (msgs Messages) AiCategoryWrite() string {
+	return Catalog.Format(msgs.locale, "aiCategoryWrite", nil)
+}
+
+// AiCategoryInstall says "Install"
+// in the language the app shows.
+func AiCategoryInstall() string { return In(i18n.Locale()).AiCategoryInstall() }
+
+// AiCategoryInstall says "Install"
+// in the language of msgs.
+func (msgs Messages) AiCategoryInstall() string {
+	return Catalog.Format(msgs.locale, "aiCategoryInstall", nil)
+}
+
+// AiCategoryService says "Service"
+// in the language the app shows.
+func AiCategoryService() string { return In(i18n.Locale()).AiCategoryService() }
+
+// AiCategoryService says "Service"
+// in the language of msgs.
+func (msgs Messages) AiCategoryService() string {
+	return Catalog.Format(msgs.locale, "aiCategoryService", nil)
+}
+
+// AiCategoryDelete says "Delete"
+// in the language the app shows.
+func AiCategoryDelete() string { return In(i18n.Locale()).AiCategoryDelete() }
+
+// AiCategoryDelete says "Delete"
+// in the language of msgs.
+func (msgs Messages) AiCategoryDelete() string {
+	return Catalog.Format(msgs.locale, "aiCategoryDelete", nil)
+}
+
+// AiCategoryPermission says "Permissions"
+// in the language the app shows.
+func AiCategoryPermission() string { return In(i18n.Locale()).AiCategoryPermission() }
+
+// AiCategoryPermission says "Permissions"
+// in the language of msgs.
+func (msgs Messages) AiCategoryPermission() string {
+	return Catalog.Format(msgs.locale, "aiCategoryPermission", nil)
+}
+
+// AiCategoryNetwork says "Network"
+// in the language the app shows.
+func AiCategoryNetwork() string { return In(i18n.Locale()).AiCategoryNetwork() }
+
+// AiCategoryNetwork says "Network"
+// in the language of msgs.
+func (msgs Messages) AiCategoryNetwork() string {
+	return Catalog.Format(msgs.locale, "aiCategoryNetwork", nil)
+}
+
+// AiCategoryCritical says "Destructive"
+// in the language the app shows.
+func AiCategoryCritical() string { return In(i18n.Locale()).AiCategoryCritical() }
+
+// AiCategoryCritical says "Destructive"
+// in the language of msgs.
+func (msgs Messages) AiCategoryCritical() string {
+	return Catalog.Format(msgs.locale, "aiCategoryCritical", nil)
+}
+
+// AiCategoryExecConfig says "Config mode"
+// in the language the app shows.
+func AiCategoryExecConfig() string { return In(i18n.Locale()).AiCategoryExecConfig() }
+
+// AiCategoryExecConfig says "Config mode"
+// in the language of msgs.
+func (msgs Messages) AiCategoryExecConfig() string {
+	return Catalog.Format(msgs.locale, "aiCategoryExecConfig", nil)
+}
+
+// AiCategoryUnknown says "Unclassified"
+// in the language the app shows.
+func AiCategoryUnknown() string { return In(i18n.Locale()).AiCategoryUnknown() }
+
+// AiCategoryUnknown says "Unclassified"
+// in the language of msgs.
+func (msgs Messages) AiCategoryUnknown() string {
+	return Catalog.Format(msgs.locale, "aiCategoryUnknown", nil)
+}
+
 // AiVerdictAuto says "Auto"
 // in the language the app shows.
 func AiVerdictAuto() string { return In(i18n.Locale()).AiVerdictAuto() }
@@ -6824,6 +6944,36 @@ func AiVerdictCancel() string { return In(i18n.Locale()).AiVerdictCancel() }
 // in the language of msgs.
 func (msgs Messages) AiVerdictCancel() string {
 	return Catalog.Format(msgs.locale, "aiVerdictCancel", nil)
+}
+
+// AiRefusedRejected says "Rejected by the user"
+// in the language the app shows.
+func AiRefusedRejected() string { return In(i18n.Locale()).AiRefusedRejected() }
+
+// AiRefusedRejected says "Rejected by the user"
+// in the language of msgs.
+func (msgs Messages) AiRefusedRejected() string {
+	return Catalog.Format(msgs.locale, "aiRefusedRejected", nil)
+}
+
+// AiRefusedTimedOut says "No answer in time; treated as rejected"
+// in the language the app shows.
+func AiRefusedTimedOut() string { return In(i18n.Locale()).AiRefusedTimedOut() }
+
+// AiRefusedTimedOut says "No answer in time; treated as rejected"
+// in the language of msgs.
+func (msgs Messages) AiRefusedTimedOut() string {
+	return Catalog.Format(msgs.locale, "aiRefusedTimedOut", nil)
+}
+
+// AiRefusedUnavailable says "Confirmation is unavailable; treated as rejected"
+// in the language the app shows.
+func AiRefusedUnavailable() string { return In(i18n.Locale()).AiRefusedUnavailable() }
+
+// AiRefusedUnavailable says "Confirmation is unavailable; treated as rejected"
+// in the language of msgs.
+func (msgs Messages) AiRefusedUnavailable() string {
+	return Catalog.Format(msgs.locale, "aiRefusedUnavailable", nil)
 }
 
 // AiToolsPending says "Remote tools are not connected yet."

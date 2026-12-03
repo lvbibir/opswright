@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/lvbibir/opswright/internal/ai/policy"
 	"github.com/lvbibir/opswright/internal/netproxy"
 	"github.com/lvbibir/opswright/internal/sftpsvc"
 	"github.com/lvbibir/opswright/locales"
@@ -29,6 +30,14 @@ func securityText(m locales.Messages, s string) string {
 	switch s {
 	case "ai.command_output_limit":
 		return m.AiCommandOutputLimit()
+	case policy.RefusalRejected:
+		return m.AiRefusedRejected()
+	case policy.RefusalTimedOut:
+		return m.AiRefusedTimedOut()
+	case policy.RefusalNoAsk:
+		return m.AiRefusedUnavailable()
+	case policy.RefusalCancelled:
+		return m.AiVerdictCancel()
 	case netproxy.ErrClientLimit.Error():
 		return m.SecurityProxyClientLimit()
 	case netproxy.ErrHandshakeTooLarge.Error():

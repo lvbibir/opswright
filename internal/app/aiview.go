@@ -894,6 +894,39 @@ func riskText(m locales.Messages, s string) string {
 	}
 }
 
+// categoryOf is a grade's category in the user's language. A category
+// Opswright does not know stays as it is, so a new one is shown rather
+// than silently becoming "unknown".
+func categoryOf(m locales.Messages, c string) string {
+	switch c {
+	case "read":
+		return m.AiCategoryRead()
+	case "sensitive-read":
+		return m.AiCategorySensitiveRead()
+	case "low-write":
+		return m.AiCategoryLowWrite()
+	case "write":
+		return m.AiCategoryWrite()
+	case "install":
+		return m.AiCategoryInstall()
+	case "service":
+		return m.AiCategoryService()
+	case "delete":
+		return m.AiCategoryDelete()
+	case "permission":
+		return m.AiCategoryPermission()
+	case "network":
+		return m.AiCategoryNetwork()
+	case "critical":
+		return m.AiCategoryCritical()
+	case "exec-config":
+		return m.AiCategoryExecConfig()
+	case "unknown":
+		return m.AiCategoryUnknown()
+	}
+	return c
+}
+
 func riskOf(m locales.Messages, r policy.Risk) string {
 	switch r {
 	case policy.RiskReadOnly:
@@ -1097,6 +1130,8 @@ func (a *App) aiApproval(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 		cat := string(pr.Decision.Category)
 		if cat == "" {
 			cat = pr.Action.Tool
+		} else {
+			cat = categoryOf(m, cat)
 		}
 		ui.Row(c.Key("head")).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.ModeAsk.SVG).Size(14, 14).Shrink(0).TextColor(tint)

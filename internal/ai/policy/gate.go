@@ -21,6 +21,16 @@ const (
 	refusalNoAsk   = "confirmation is unavailable; treated as rejected"
 )
 
+// The sentences an action that did not run carries in Verdict.Refusal. The
+// model reads them as they are; the UI shows them in the user's language, so
+// it matches on these rather than on a copy of the text.
+const (
+	RefusalRejected  = refusalReject
+	RefusalTimedOut  = refusalTimeout
+	RefusalCancelled = refusalCancel
+	RefusalNoAsk     = refusalNoAsk
+)
+
 // GateConfig builds one gate for one AI pane session.
 // A nil Engine uses NewEngine. A nil Mode reports ModeAsk.
 // A nil Reviewer means review mode runs ReadOnly and Low actions and asks
