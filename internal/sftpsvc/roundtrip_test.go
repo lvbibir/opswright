@@ -525,18 +525,22 @@ func TestPoolClosesWithConnection(t *testing.T) {
 	sub.release(t.Context(), nil)
 	pool := c.operations
 	c.conn.Close()
+	// The resting channel closing and the pool ending come from two
+	// watchers of the same event (conn.Wait), so neither is done by the
+	// time the other is: wait for the end state, do not order them.
 	deadline := time.Now().Add(2 * time.Second)
-	for sub.closed.Err() == nil {
+	for {
+		pool.mu.Lock()
+		ended, idle := pool.ended, len(pool.idle)
+		pool.mu.Unlock()
+		closed := sub.closed.Err() != nil
+		if closed && ended && idle == 0 {
+			return
+		}
 		if time.Now().After(deadline) {
-			t.Fatal("idle channel outlived its connection")
+			t.Fatalf("pool of an ended connection: channel closed %v, ended %v, %d idle", closed, ended, idle)
 		}
 		time.Sleep(5 * time.Millisecond)
-	}
-	pool.mu.Lock()
-	ended, idle := pool.ended, len(pool.idle)
-	pool.mu.Unlock()
-	if !ended || idle != 0 {
-		t.Fatalf("pool of an ended connection: ended %v, %d idle", ended, idle)
 	}
 }
 
