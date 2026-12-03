@@ -190,16 +190,38 @@ type toolArgs struct {
 	Path    string `json:"path"`
 	Content string `json:"content"`
 	Query   string `json:"query"`
+	Key     string `json:"key"`
 	Lines   int    `json:"lines"`
+}
+
+// toolCallArgs decodes a tool call's arguments; an empty body is none.
+// Every tool layer reads its arguments the same way.
+func toolCallArgs(raw json.RawMessage) (toolArgs, error) {
+	var args toolArgs
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return args, nil
+	}
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return toolArgs{}, err
+	}
+	return args, nil
+}
+
+// commandTimeoutSeconds is a run_command timeout from the seconds the
+// agent asked for: zero keeps the default, anything else is clamped to
+// remote's bounds. The built-in assistant and the open API share it.
+func commandTimeoutSeconds(seconds int) time.Duration {
+	if seconds == 0 {
+		return remote.DefaultCommandTimeout
+	}
+	return time.Duration(min(max(seconds, int(remote.MinCommandTimeout/time.Second)), int(remote.MaxCommandTimeout/time.Second))) * time.Second
 }
 
 func (h *hostTools) Call(ctx context.Context, name string, raw json.RawMessage) (string, int, error) {
 	h.counted = false
-	var args toolArgs
-	if len(bytes.TrimSpace(raw)) > 0 {
-		if err := json.Unmarshal(raw, &args); err != nil {
-			return "invalid tool arguments", 1, err
-		}
+	args, err := toolCallArgs(raw)
+	if err != nil {
+		return "invalid tool arguments", 1, err
 	}
 	switch name {
 	case "pane_output":
@@ -329,11 +351,7 @@ func (h *hostTools) command(ctx context.Context, cmd, dir string) (string, int, 
 }
 
 func (h *hostTools) commandTimeout(ctx context.Context, cmd, dir string, seconds int64, asRoot bool) (string, int, error) {
-	timeout := remote.DefaultCommandTimeout
-	if seconds != 0 {
-		seconds = max(5, min(1800, seconds))
-		timeout = time.Duration(seconds) * time.Second
-	}
+	timeout := commandTimeoutSeconds(int(seconds))
 	run := h.run
 	if asRoot {
 		if err := h.a.agentElevate(h.host); err != nil {

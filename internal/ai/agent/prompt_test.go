@@ -75,9 +75,8 @@ func TestUnavailableTools(t *testing.T) {
 	if err != nil || code != 1 || !strings.Contains(out, "remote tools are not connected yet") {
 		t.Fatalf("%q %d %v", out, code, err)
 	}
-	text, ok, err := u.ReadFile(t.Context(), "/etc/hostname")
-	if err != nil || ok || text != "" {
-		t.Fatalf("%q %v %v", text, ok, err)
+	if _, ok := any(u).(Files); ok {
+		t.Fatal("Unavailable reports file access")
 	}
 }
 

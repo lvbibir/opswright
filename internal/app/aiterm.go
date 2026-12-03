@@ -1,7 +1,6 @@
 package app
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,9 +68,6 @@ func (a *App) aiConnection(h assets.Host) string {
 	return ""
 }
 
-// errNoFiles is a file read on a terminal target, which has none.
-var errNoFiles = errors.New("this assistant has no file access: it types into the terminal")
-
 // termTools is the tool layer of an assistant on a Telnet, serial or
 // local terminal: it reads the pane's linked terminal and types into it.
 type termTools struct {
@@ -98,25 +94,14 @@ func (t *termTools) OutputBytes() int64 {
 	return t.nbytes
 }
 
-func (t *termTools) ReadFile(context.Context, string) (string, bool, error) {
-	return "", false, errNoFiles
-}
-
 // termWait is the longest a terminal tool waits, in seconds.
 const termWait = 600
 
 func (t *termTools) Call(ctx context.Context, name string, raw json.RawMessage) (string, int, error) {
 	t.counted = false
-	var args struct {
-		Command string `json:"command"`
-		Key     string `json:"key"`
-		Timeout int64  `json:"timeout"`
-		Lines   int    `json:"lines"`
-	}
-	if len(bytes.TrimSpace(raw)) > 0 {
-		if err := json.Unmarshal(raw, &args); err != nil {
-			return "invalid tool arguments", 1, err
-		}
+	args, err := toolCallArgs(raw)
+	if err != nil {
+		return "invalid tool arguments", 1, err
 	}
 	switch name {
 	case "pane_output":
@@ -138,7 +123,6 @@ func (t *termTools) Call(ctx context.Context, name string, raw json.RawMessage) 
 	}
 	term := sessionTerm{s}
 	var res console.Result
-	var err error
 	if name == "terminal_send" {
 		res, err = console.Line(ctx, term, args.Command, o)
 	} else {

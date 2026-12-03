@@ -2,7 +2,7 @@ package agent
 
 import (
 	"context"
-
+	"errors"
 	"time"
 
 	"github.com/lvbibir/opswright/internal/ai/policy"
@@ -11,6 +11,10 @@ import (
 // Building a write diff discloses the previous content, and needs its own read
 // authorization before any bytes are fetched from the host.
 func (s *Session) readForDiff(ctx context.Context, write policy.Action, emit func(Event)) (string, bool, error) {
+	files := s.files()
+	if files == nil {
+		return "", false, errors.New("this assistant has no file access")
+	}
 	read := policy.Action{Where: write.Where, Tool: "read_file", Path: write.Path, Reason: write.Reason}
 	v, err := s.gate.Authorize(ctx, read, "")
 	if err != nil {
@@ -30,7 +34,7 @@ func (s *Session) readForDiff(ctx context.Context, write policy.Action, emit fun
 		return "", false, &readDenied{reason: reason}
 	}
 	start := time.Now()
-	text, ok, err := s.tools.ReadFile(ctx, read.Path)
+	text, ok, err := files.ReadFile(ctx, read.Path)
 	exit := 0
 	if err != nil {
 		exit = 1

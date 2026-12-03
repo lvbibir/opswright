@@ -23,9 +23,6 @@ func (r *reviewOperationTools) Call(context.Context, string, json.RawMessage) (s
 	r.calls.Add(1)
 	return "operation output", 0, nil
 }
-func (*reviewOperationTools) ReadFile(context.Context, string) (string, bool, error) {
-	return "", false, nil
-}
 
 // This exercises the HTTP assistant, selected review provider, real permission
 // gate and rendered cards together, without contacting an external service.

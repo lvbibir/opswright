@@ -19,6 +19,15 @@ import (
 // Config that names none.
 const MaxToolCalls = 25
 
+// toolCallLimit is how many tool calls one stretch runs: MaxToolCalls
+// unless the config names another, and 0 means no limit at all.
+func toolCallLimit(cfg *int) int {
+	if cfg == nil {
+		return MaxToolCalls
+	}
+	return max(0, *cfg)
+}
+
 // maxOutput is the most of one tool result kept for the timeline and the model.
 const maxOutput = 1 << 20
 
@@ -128,10 +137,7 @@ func New(cfg Config) *Session {
 	if maxChars <= 0 {
 		maxChars = defaultMaxChars
 	}
-	maxCalls := MaxToolCalls
-	if cfg.MaxToolCalls != nil {
-		maxCalls = max(0, *cfg.MaxToolCalls)
-	}
+	maxCalls := toolCallLimit(cfg.MaxToolCalls)
 	return &Session{
 		model:    cfg.Model,
 		gate:     cfg.Gate,
@@ -151,12 +157,8 @@ func New(cfg Config) *Session {
 func (s *Session) Configure(gate policy.Gate, redact bool, maxToolCalls *int) {
 	s.gate = gate
 	s.redact = redact
-	maxCalls := MaxToolCalls
-	if maxToolCalls != nil {
-		maxCalls = max(0, *maxToolCalls)
-	}
-	s.maxCalls = maxCalls
-	s.limit = maxCalls
+	s.maxCalls = toolCallLimit(maxToolCalls)
+	s.limit = s.maxCalls
 }
 
 // Paused reports whether the session is waiting for Continue.
@@ -362,10 +364,8 @@ func (s *Session) execOne(ctx context.Context, call llm.ToolCall, emit func(Even
 		return nil
 	}
 	act := actionFor(call.Name, fields)
-	if resolver, ok := s.tools.(interface {
-		ResolvePath(context.Context, string) (string, error)
-	}); ok && act.Path != "" {
-		resolved, err := resolver.ResolvePath(ctx, act.Path)
+	if files := s.files(); files != nil && act.Path != "" {
+		resolved, err := files.ResolvePath(ctx, act.Path)
 		if ctx.Err() != nil {
 			s.dropCall(call.ID)
 			return ctx.Err()

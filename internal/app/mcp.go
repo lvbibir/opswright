@@ -121,7 +121,7 @@ const (
 	mcpMaxSessions = 16
 	// mcpTimeout is a command's limit unless the agent asks for another,
 	// within remote's bounds.
-	mcpTimeout = 60 * time.Second
+	mcpTimeout = remote.DefaultCommandTimeout
 	// mcpMode is the permission mode an agent's command is recorded under:
 	// the request never went through a policy mode.
 	mcpMode = "mcp"
@@ -607,32 +607,38 @@ func mcpDialErr(err error) error {
 // it on first use. shell.mu serializes runs, since a shell takes one
 // command at a time; the same shell runner serves the AI tools.
 func (a *App) mcpShellRun(ctx context.Context, s *mcpSession, cmd, dir string, out io.Writer, timeout time.Duration) (int, error) {
-	s.shell.mu.Lock()
-	defer s.shell.mu.Unlock()
-	if s.shell.run == nil {
+	return shellRun(ctx, s.shell, func(ctx context.Context) (commandRunner, func(), error) {
 		run, rel, err := a.dialShellRunner(ctx, s.host, nil)
 		if err != nil {
-			return -1, mcpDialErr(err)
+			err = mcpDialErr(err)
 		}
-		s.shell.run, s.shell.release = run, rel
-	}
-	return s.shell.run.RunWithTimeout(ctx, cmd, dir, out, out, timeout)
+		return run, rel, err
+	}, cmd, dir, out, timeout)
 }
 
 // mcpRootRun runs one command over the session's root shell, opening it
 // on first use. root.mu serializes runs, since a shell takes one command
 // at a time; the shell's stderr shares the pty, so out carries both.
 func (a *App) mcpRootRun(ctx context.Context, s *mcpSession, cmd, dir string, out io.Writer, timeout time.Duration) (int, error) {
-	s.root.mu.Lock()
-	defer s.root.mu.Unlock()
-	if s.root.run == nil {
-		run, rel, err := a.openRootShell(ctx, s.client, s.host)
+	return shellRun(ctx, s.root, func(ctx context.Context) (commandRunner, func(), error) {
+		return a.openRootShell(ctx, s.client, s.host)
+	}, cmd, dir, out, timeout)
+}
+
+// shellRun runs one command over sh, dialing it on first use and keeping
+// the runner for the next command. sh.mu serializes runs, since a shell
+// takes one command at a time.
+func shellRun(ctx context.Context, sh *mcpShell, dial func(context.Context) (commandRunner, func(), error), cmd, dir string, out io.Writer, timeout time.Duration) (int, error) {
+	sh.mu.Lock()
+	defer sh.mu.Unlock()
+	if sh.run == nil {
+		run, rel, err := dial(ctx)
 		if err != nil {
 			return -1, err
 		}
-		s.root.run, s.root.release = run, rel
+		sh.run, sh.release = run, rel
 	}
-	return s.root.run.RunWithTimeout(ctx, cmd, dir, out, out, timeout)
+	return sh.run.RunWithTimeout(ctx, cmd, dir, out, out, timeout)
 }
 
 // mcpAttempt is one run of an agent's command and what it printed.
@@ -726,7 +732,7 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	}
 	timeout := mcpTimeout
 	if args.Timeout > 0 {
-		timeout = time.Duration(min(max(args.Timeout, int(remote.MinCommandTimeout/time.Second)), int(remote.MaxCommandTimeout/time.Second))) * time.Second
+		timeout = commandTimeoutSeconds(args.Timeout)
 	}
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()

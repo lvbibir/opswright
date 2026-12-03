@@ -202,8 +202,9 @@ func TestTelnetAssistant(t *testing.T) {
 	if out, exit, _ := call("terminal_send", `{"command":"a\u0003b"}`); exit != 1 || len(lines()) != 2 {
 		t.Fatalf("control character typed: %q", out)
 	}
-	if _, _, err := tools.ReadFile(context.Background(), "/etc/hosts"); !errors.Is(err, errNoFiles) {
-		t.Fatalf("read file: %v", err)
+	// A terminal's assistant has no file access.
+	if _, ok := any(tools).(agent.Files); ok {
+		t.Fatal("a terminal's assistant reports file access")
 	}
 
 	eng := aiEngine(ai)

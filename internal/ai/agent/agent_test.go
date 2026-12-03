@@ -523,6 +523,10 @@ func (f *fakeTools) ReadFile(_ context.Context, path string) (string, bool, erro
 	return f.read, f.readOK, f.readErr
 }
 
+// ResolvePath leaves the path alone: a test that resolves it uses
+// resolvingTools.
+func (f *fakeTools) ResolvePath(_ context.Context, path string) (string, error) { return path, nil }
+
 type recordGate struct {
 	allow   bool
 	refusal string

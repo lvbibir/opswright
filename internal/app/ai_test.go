@@ -1132,9 +1132,13 @@ func (diskTools) Call(context.Context, string, json.RawMessage) (string, int, er
 	return "Filesystem Size Used\n/dev/sda 10G 4G", 0, nil
 }
 
+// diskTools fakes a host with file access: a write_file the model asks
+// for needs it to build a diff.
 func (diskTools) ReadFile(context.Context, string) (string, bool, error) {
 	return "", false, nil
 }
+
+func (diskTools) ResolvePath(_ context.Context, path string) (string, error) { return path, nil }
 
 // failDel is a keychain whose Delete fails while fail is set.
 type failDel struct {
