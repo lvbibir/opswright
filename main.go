@@ -3,6 +3,7 @@
 package main
 
 import (
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -29,6 +30,13 @@ func themeSource(m theme.Mode) mygo.ThemeSource {
 		return mygo.ThemeDark
 	}
 	return mygo.ThemeSystem
+}
+
+// windowChrome is a window's fill before its first frame: the sidebar's own
+// color, the one the view paints the window with, per appearance.
+func windowChrome() string {
+	l, d := theme.LightTokens().Sidebar, theme.DarkTokens().Sidebar
+	return fmt.Sprintf("light-dark(#%02X%02X%02X,#%02X%02X%02X)", l.R, l.G, l.B, d.R, d.G, d.B)
 }
 
 // platform is the app's hooks into MyGo.
@@ -207,7 +215,7 @@ func main() {
 			// The title bar draws the window's buttons, in the app's look
 			// (app.WindowControls).
 			HideWindowButtons: true,
-			BackgroundColor:   "light-dark(#EDEDF0,#28282A)",
+			BackgroundColor:   windowChrome(),
 			// Native UI only: no web view anywhere in Opswright.
 			Content: ui.View(a.View),
 		})

@@ -42,7 +42,7 @@ func openWindow(s app.WindowSpec) app.Window {
 			MinWidth:        420,
 			MinHeight:       300,
 			StateKey:        s.StateKey,
-			BackgroundColor: "light-dark(#EDEDF0,#28282A)",
+			BackgroundColor: windowChrome(),
 			Content:         ui.View(s.View),
 		})
 		rememberWindow(w, s.StateKey)

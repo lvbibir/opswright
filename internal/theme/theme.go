@@ -103,7 +103,7 @@ type Tokens struct {
 	SurfacePressed, Border, Text, TextMuted   ui.Color
 	Accent, AccentHover, AccentPressed        ui.Color
 	AccentText, Danger, Warning, Success      ui.Color
-	Selection, Focus, Sidebar, TabActive      ui.Color
+	Selection, Focus, Sidebar                 ui.Color
 	Inverse, InverseText, Scrollbar           ui.Color
 	Radius, Spacing, FontSize, ScrollbarWidth float32
 
@@ -152,7 +152,6 @@ func makeLightTokens() Tokens {
 		Selection:      Brand.Alpha(0.25),
 		Focus:          Brand.Alpha(0.5),
 		Sidebar:        ui.Hex("#EDEDF0"),
-		TabActive:      ui.Hex("#FFFFFF"),
 		Inverse:        ink,
 		InverseText:    ui.Hex("#FFFFFF"),
 		Scrollbar:      ink.Alpha(0.28),
@@ -193,13 +192,17 @@ func DarkTokens() Tokens { return darkTokens }
 
 func makeDarkTokens() Tokens {
 	ink := ui.Hex("#F5F5F7")
+	// The dark appearance is one blue-gray ramp, about (+7,+8,+10) a layer:
+	// canvas, sidebar, cards and dialogs, then the controls on them. Inset and
+	// Background share a layer: MyGo fills its own alerts and popovers with
+	// the latter. Glass is the sidebar's color over the canvas.
 	return Tokens{
 		Dark:           true,
-		Background:     ui.Hex("#18181A"),
-		Surface:        ui.Hex("#333336"),
-		SurfaceHover:   ui.Hex("#3C3C3F"),
-		SurfacePressed: ui.Hex("#47474A"),
-		Border:         ui.Hex("#3A3A3D"),
+		Background:     ui.Hex("#1F242D"),
+		Surface:        ui.Hex("#262C37"),
+		SurfaceHover:   ui.Hex("#2D3441"),
+		SurfacePressed: ui.Hex("#343C4B"),
+		Border:         ui.Hex("#2A303C"),
 		Text:           ink,
 		TextMuted:      ui.Hex("#98989D"),
 		Accent:         Brand,
@@ -211,8 +214,7 @@ func makeDarkTokens() Tokens {
 		Success:        ui.Hex("#30D158"),
 		Selection:      Brand.Alpha(0.4),
 		Focus:          Brand.Alpha(0.6),
-		Sidebar:        ui.Hex("#28282A"),
-		TabActive:      ui.Hex("#3A3A3D"),
+		Sidebar:        ui.Hex("#181C23"),
 		Inverse:        ink,
 		InverseText:    ui.Hex("#1D1D1F"),
 		Scrollbar:      ink.Alpha(0.25),
@@ -220,9 +222,9 @@ func makeDarkTokens() Tokens {
 		Spacing:        SpaceUnit,
 		FontSize:       Body,
 		ScrollbarWidth: 8,
-		Canvas:         ui.Hex("#1E1E20"),
-		Inset:          ui.Hex("#2A2A2D"),
-		Glass:          ui.RGBA(0x2C, 0x2C, 0x2E, 0.72),
+		Canvas:         ui.Hex("#11151B"),
+		Inset:          ui.Hex("#1F242D"),
+		Glass:          ui.RGBA(0x1B, 0x1F, 0x26, 0.72),
 		GlassEdge:      ui.RGBA(0xFF, 0xFF, 0xFF, 0.09),
 		Line:           ui.RGBA(0xFF, 0xFF, 0xFF, 0.08),
 		Hover:          ui.RGBA(0xFF, 0xFF, 0xFF, 0.06),
