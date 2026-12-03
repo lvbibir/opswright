@@ -1127,11 +1127,9 @@ func (a *App) aiApproval(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 	ui.Column(c.Key("aiask")).FillWidth().Padding(theme.Space(2), theme.Space(3)).Gap(theme.Space(2)).
 		Radius(theme.RadiusCard).Background(tint.Alpha(0.12)).Border(1, tint.Alpha(0.22)).Label(m.AiApprovalTitle()).Children(func() {
 		where := m.AiWhereRemote(cn.host.Label())
-		cat := string(pr.Decision.Category)
+		cat := categoryOf(m, string(pr.Decision.Category))
 		if cat == "" {
 			cat = pr.Action.Tool
-		} else {
-			cat = categoryOf(m, cat)
 		}
 		ui.Row(c.Key("head")).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.ModeAsk.SVG).Size(14, 14).Shrink(0).TextColor(tint)

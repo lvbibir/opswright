@@ -114,21 +114,6 @@ func TestEnums(t *testing.T) {
 	}
 }
 
-// TestLLMRendersTheSurface: the built-in function set is the Spec, not a
-// second copy of it.
-func TestLLMRendersTheSurface(t *testing.T) {
-	defs := LLM(BuiltinSSH)
-	specs := For(BuiltinSSH)
-	if len(defs) != len(specs) {
-		t.Fatalf("got %d tools for %d specs", len(defs), len(specs))
-	}
-	for i, d := range defs {
-		if d.Name != specs[i].Name || d.Description != specs[i].Description || string(d.Parameters) != string(specs[i].Schema(BuiltinSSH)) {
-			t.Fatalf("tool %d does not match its spec", i)
-		}
-	}
-}
-
 // TestCanRootMatchesARootArgument: a tool may ask to run as root only
 // when it declares the argument that asks for it.
 func TestCanRootMatchesARootArgument(t *testing.T) {

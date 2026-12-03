@@ -694,7 +694,8 @@ func mcpNeedsRoot(s string) bool {
 // CanRoot, then checks the host can elevate at all: a su password is
 // saved for it. Every root request of the agent's tools goes through here.
 func (a *App) mcpMayRoot(toolName string, h assets.Host) error {
-	if s, ok := tool.Get(toolName); !ok || !s.CanRoot {
+	s, _ := tool.Get(toolName)
+	if !s.CanRoot {
 		return fmt.Errorf("%s cannot run as root", toolName)
 	}
 	return a.agentElevate(h)
