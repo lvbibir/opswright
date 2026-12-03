@@ -112,6 +112,10 @@ const (
 	ByReviewer Decider = "reviewer"
 	ByUser     Decider = "user"
 	ByFull     Decider = "full" // 完全允许
+	// ByNoAsk is a decision made without asking anyone: a tool an
+	// external agent reached over MCP or the open API. The user turned
+	// that access on for the whole endpoint, and the record says so.
+	ByNoAsk Decider = "no-ask"
 )
 
 // Decision is a grade plus what the mode says to do with it.

@@ -348,30 +348,7 @@ func (g *gate) write(rec AuditRecord) error {
 }
 
 func (g *gate) build(v Verdict, a Action, diff string) AuditRecord {
-	verdict, decider := verdictOf(v)
-	hash, lines := diffStats(diff)
-	cmd := Redact(a.Command)
-	if strings.TrimSpace(a.Command) == "" {
-		cmd = Redact(a.Path)
-	}
-	return AuditRecord{
-		Time:         g.nowFn(),
-		SessionID:    g.session,
-		PaneID:       g.pane,
-		Agent:        g.agent,
-		Host:         g.host,
-		Mode:         string(v.Mode),
-		Where:        string(a.Where),
-		Category:     string(v.Category),
-		Risk:         v.Risk.String(),
-		Command:      cmd,
-		DiffHash:     hash,
-		DiffLines:    lines,
-		Verdict:      verdict,
-		Decider:      decider,
-		ReviewReason: Redact(v.ReviewReason),
-		AsRoot:       a.Root,
-	}
+	return RecordOf(Meta{SessionID: g.session, PaneID: g.pane, Agent: g.agent, Host: g.host, Now: g.nowFn}, a, v, diff)
 }
 
 func (g *gate) hasGrant(v Verdict, a Action) bool {

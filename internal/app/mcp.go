@@ -122,6 +122,9 @@ const (
 	// mcpTimeout is a command's limit unless the agent asks for another,
 	// within remote's bounds.
 	mcpTimeout = 60 * time.Second
+	// mcpMode is the permission mode an agent's command is recorded under:
+	// the request never went through a policy mode.
+	mcpMode = "mcp"
 )
 
 // errMCPNeedsInput refuses a host that logs in with something the user
@@ -497,7 +500,7 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 		return "", fmt.Errorf("host %q is a %s host; agents connect to SSH hosts only", args.HostID, h.Protocol)
 	}
 	if elevate != "off" {
-		if err := a.agentElevate(h); err != nil {
+		if err := a.mcpMayRoot("connect", h); err != nil {
 			return "", err
 		}
 	}
@@ -666,6 +669,16 @@ func mcpNeedsRoot(s string) bool {
 	return false
 }
 
+// mcpMayRoot refuses a root request on a tool the registry does not mark
+// CanRoot, then checks the host can elevate at all: a su password is
+// saved for it. Every root request of the agent's tools goes through here.
+func (a *App) mcpMayRoot(toolName string, h assets.Host) error {
+	if s, ok := tool.Get(toolName); !ok || !s.CanRoot {
+		return fmt.Errorf("%s cannot run as root", toolName)
+	}
+	return a.agentElevate(h)
+}
+
 func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (string, error) {
 	var args struct {
 		SessionID string `json:"session_id"`
@@ -700,14 +713,15 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	// edited since.
 	asRoot := args.AsRoot || s.elevate == "on"
 	if asRoot {
-		if err := a.agentElevate(s.host); err != nil {
+		if err := a.mcpMayRoot("run_command", s.host); err != nil {
 			return "", err
 		}
 	}
 	if aud == nil {
 		return "", errors.New("audit unavailable; command was not executed")
 	}
-	if err := aud.Prepare(time.Now()); err != nil {
+	start := time.Now()
+	if err := aud.Prepare(start); err != nil {
 		return "", mcpAuditError{"audit unavailable; command was not executed", err}
 	}
 	timeout := mcpTimeout
@@ -721,15 +735,30 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	if s.life.ctx.Err() != nil {
 		cancel()
 	}
-	start := time.Now()
-	if err := aud.Record(policy.AuditRecord{Time: start, SessionID: "mcp-" + s.id, PaneID: "mcp", Agent: "mcp", Host: s.host.ID, Mode: "mcp", Where: string(policy.Remote), Command: policy.Redact(args.Command), Verdict: "started", Decider: "mcp", AsRoot: asRoot}); err != nil {
+	// The command is decided without asking anyone, and both records say
+	// so, in the same vocabulary a gate writes.
+	engine := policy.NewEngine()
+	scope := policy.Scope{WritableRoots: s.host.AIPolicy.WritableRoots, Sensitive: s.host.AIPolicy.Sensitive}
+	meta := policy.Meta{SessionID: "mcp-" + s.id, PaneID: "mcp", Agent: "mcp", Host: s.host.ID, Now: func() time.Time { return start }}
+	action := func(root bool) policy.Action {
+		return policy.Action{Where: policy.Remote, Tool: "run_command", Command: args.Command, Dir: args.Dir, Root: root}
+	}
+	settled := func(root bool) policy.Verdict {
+		return policy.Verdict{
+			Decision: policy.Decision{Grade: engine.Classify(action(root), scope), By: policy.ByNoAsk},
+			Run:      true,
+		}
+	}
+	started := policy.RecordOf(meta, action(asRoot), settled(asRoot), "")
+	started.Mode, started.Verdict = mcpMode, "started"
+	if err := aud.Record(started); err != nil {
 		return "", mcpAuditError{"audit unavailable; command was not executed", err}
 	}
 	used := a.mcpAttempt(runCtx, s, args.Command, args.Dir, asRoot, timeout, cancel)
 	elevated := asRoot
 	note := ""
 	if s.elevate == "auto" && !asRoot && used.err == nil && used.code != 0 && !used.limited && mcpNeedsRoot(used.text) {
-		if err := a.agentElevate(s.host); err != nil {
+		if err := a.mcpMayRoot("run_command", s.host); err != nil {
 			note = err.Error()
 		} else if second := a.mcpAttempt(runCtx, s, args.Command, args.Dir, true, timeout, cancel); second.err != nil {
 			note = second.err.Error()
@@ -742,19 +771,14 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	if note != "" {
 		text = joinOut(note, text)
 	}
-	if aud != nil {
-		grade := policy.NewEngine().Classify(policy.Action{Where: policy.Remote, Tool: "run_command", Command: args.Command, Dir: args.Dir, Root: elevated},
-			policy.Scope{WritableRoots: s.host.AIPolicy.WritableRoots, Sensitive: s.host.AIPolicy.Sensitive})
-		exit := used.code
-		recordErr := aud.Record(policy.AuditRecord{
-			Time: start, SessionID: "mcp-" + s.id, PaneID: "mcp", Agent: "mcp", Host: s.host.ID, Mode: "mcp",
-			Where: string(policy.Remote), Category: string(grade.Category), Risk: grade.Risk.String(),
-			Command: policy.Redact(args.Command), Verdict: mcpRunVerdict(used.err), Decider: "mcp", AsRoot: elevated, ExitCode: &exit,
-			DurationMS: time.Since(start).Milliseconds(), OutputBytes: used.bytes,
-		})
-		if recordErr != nil {
-			return "", errors.Join(used.err, mcpAuditError{"command execution finished but audit recording failed; do not retry the command automatically", recordErr})
-		}
+	rec := policy.RecordOf(meta, action(elevated), settled(elevated), "")
+	exit := used.code
+	rec.Mode, rec.ExitCode, rec.DurationMS, rec.OutputBytes = mcpMode, &exit, time.Since(start).Milliseconds(), used.bytes
+	if used.code < 0 {
+		rec.Verdict = "cancelled"
+	}
+	if recordErr := aud.Record(rec); recordErr != nil {
+		return "", errors.Join(used.err, mcpAuditError{"command execution finished but audit recording failed; do not retry the command automatically", recordErr})
 	}
 	switch {
 	case used.limited && ctx.Err() == nil:
@@ -818,19 +842,6 @@ func (a *App) mcpDisconnect(ctx context.Context, raw json.RawMessage) (string, e
 	case <-ctx.Done():
 		return "", fmt.Errorf("session cancellation requested; cleanup continues: %w", ctx.Err())
 	}
-}
-
-func mcpRunVerdict(err error) string {
-	if errors.Is(err, context.Canceled) {
-		return "cancelled"
-	}
-	if errors.Is(err, context.DeadlineExceeded) {
-		return "timeout"
-	}
-	if err != nil {
-		return "failed"
-	}
-	return "mcp"
 }
 
 // Keep the cause inspectable without exposing local audit paths to the agent.

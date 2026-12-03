@@ -129,6 +129,17 @@ func TestLLMRendersTheSurface(t *testing.T) {
 	}
 }
 
+// TestCanRootMatchesARootArgument: a tool may ask to run as root only
+// when it declares the argument that asks for it.
+func TestCanRootMatchesARootArgument(t *testing.T) {
+	for _, s := range All {
+		asks := slices.ContainsFunc(s.Props, func(p Prop) bool { return p.Name == "as_root" || p.Name == "elevate" })
+		if asks != s.CanRoot {
+			t.Errorf("%s: CanRoot=%v but asks for root=%v", s.Name, s.CanRoot, asks)
+		}
+	}
+}
+
 type schema struct {
 	Type       string `json:"type"`
 	Properties map[string]struct {

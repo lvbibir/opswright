@@ -32,6 +32,7 @@ var All = []Spec{
 		Name:        "connect",
 		Description: "Open an SSH connection to a saved host with the credentials saved in Opswright, which are never revealed. Returns a session_id for run_command. Fails if the host needs a password or passphrase typed, or its host key is not trusted yet. elevate \"on\" runs every command as root, \"auto\" retries a command as root when it is denied, and \"off\" (the default) never elevates; elevation needs a su password saved for the host (list_hosts reports that as elevate).",
 		Exposes:     AgentAPI,
+		CanRoot:     true,
 		Props: []Prop{
 			{Name: "host_id", Type: "string", Description: "The id from list_hosts", Required: true},
 			{Name: "elevate", Type: "string", Enum: []string{"off", "auto", "on"}, Description: "Whether commands may run as root; default off"},
@@ -84,6 +85,7 @@ var All = []Spec{
 		Name:        "run_command",
 		Description: "Run one shell command (sh -c) on the host and return its exit_code and combined output, at most 1 MiB. as_root runs one command as root; it works only where a su password is saved for the host. The command is stopped when it times out or the request is cancelled.",
 		Exposes:     BuiltinSSH | AgentAPI,
+		CanRoot:     true,
 		Props: []Prop{
 			{Name: "session_id", Type: "string", Description: "The session_id from connect", Required: true, Only: AgentAPI},
 			{Name: "command", Type: "string", Description: "The shell command", Required: true},

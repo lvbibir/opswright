@@ -51,6 +51,10 @@ type Spec struct {
 	Exposes Where
 	// Props are the arguments, in the order they are declared.
 	Props []Prop
+	// CanRoot says the tool may ask to run as root: connect's elevate and
+	// run_command's as_root. Every other tool runs as the login user, and
+	// a root request on one is refused before any host is touched.
+	CanRoot bool
 }
 
 // PropsFor is the arguments surface w sees, in declared order: a

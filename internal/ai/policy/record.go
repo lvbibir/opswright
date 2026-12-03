@@ -148,6 +148,52 @@ func itoaDec(n int) string {
 	return string(b[i:])
 }
 
+// Meta is the session an audit record belongs to.
+type Meta struct {
+	SessionID string
+	PaneID    string
+	Agent     string
+	Host      string
+	// Now stamps the record; nil uses time.Now.
+	Now func() time.Time
+}
+
+// RecordOf builds the audit record of one action as v settled it, with
+// the session's identity. It is the one place the fields are mapped, so
+// a gate and a tool that runs without asking leave the same shape. A
+// caller that ran the action fills in ExitCode, DurationMS and
+// OutputBytes; a refused one leaves them zero.
+func RecordOf(meta Meta, a Action, v Verdict, diff string) AuditRecord {
+	verdict, decider := verdictOf(v)
+	hash, lines := diffStats(diff)
+	cmd := Redact(a.Command)
+	if strings.TrimSpace(a.Command) == "" {
+		cmd = Redact(a.Path)
+	}
+	now := time.Now
+	if meta.Now != nil {
+		now = meta.Now
+	}
+	return AuditRecord{
+		Time:         now(),
+		SessionID:    meta.SessionID,
+		PaneID:       meta.PaneID,
+		Agent:        meta.Agent,
+		Host:         meta.Host,
+		Mode:         string(v.Mode),
+		Where:        string(a.Where),
+		Category:     string(v.Category),
+		Risk:         v.Risk.String(),
+		Command:      cmd,
+		DiffHash:     hash,
+		DiffLines:    lines,
+		Verdict:      verdict,
+		Decider:      decider,
+		ReviewReason: Redact(v.ReviewReason),
+		AsRoot:       a.Root,
+	}
+}
+
 func verdictOf(v Verdict) (verdict, decider string) {
 	if v.Run {
 		switch v.By {
@@ -157,6 +203,8 @@ func verdictOf(v Verdict) (verdict, decider string) {
 			return "user-allow", "user"
 		case ByFull:
 			return "full", "full"
+		case ByNoAsk:
+			return "no-ask", "no-ask"
 		default:
 			return "auto", "rule"
 		}
