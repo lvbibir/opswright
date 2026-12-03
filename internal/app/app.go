@@ -522,6 +522,9 @@ type App struct {
 	hlForm    *hlRuleForm
 	hlEditing bool
 	hlHold    focusHold
+	// schemeForm is the color scheme editor's draft while schemeEditing.
+	schemeForm    *schemeEditForm
+	schemeEditing bool
 	// paneBounds are where the panes were last frame, by session
 	paneBounds map[int]ui.Rect
 	// barWidths are how wide the actions an actionBar keeps drew last

@@ -151,7 +151,7 @@ func (a *App) paletteItems(m locales.Messages, tok theme.Tokens) []paletteItem {
 			on: a.settings.TerminalScheme == id, run: func() { a.chooseSetting(m, func(s *settings.Settings) { s.TerminalScheme = id }) }})
 	}
 	scheme("", m.SchemeFollowAppearance())
-	for _, sc := range append(slices.Clone(theme.Schemes), a.settings.TerminalSchemes...) {
+	for _, sc := range a.settings.TerminalSchemeList() {
 		scheme(sc.ID, sc.Name)
 	}
 	return out

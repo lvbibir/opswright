@@ -110,6 +110,15 @@ type Settings struct {
 	TerminalScheme string `json:"terminalScheme,omitempty"`
 	// TerminalSchemes are the color schemes the user imported.
 	TerminalSchemes []theme.Scheme `json:"terminalSchemes,omitempty"`
+	// TerminalSchemeEdits are the user's own colors for a scheme, by ID:
+	// one that stands in for a built-in scheme or an imported one. The
+	// scheme it replaces stays, so the edit can be dropped and the
+	// scheme's own colors restored.
+	TerminalSchemeEdits []theme.Scheme `json:"terminalSchemeEdits,omitempty"`
+	// TerminalSchemesHidden are the built-in schemes the user deleted;
+	// the others show, so one added later shows until it is deleted. An
+	// ID this version does not know is kept and ignored.
+	TerminalSchemesHidden []string `json:"terminalSchemesHidden,omitempty"`
 	// Highlight is how the terminal colors keywords in its output.
 	Highlight Highlight `json:"highlight"`
 	// LocalShell is the ID of the shell local terminals open by default
@@ -865,8 +874,19 @@ func (s *Settings) Normalize() {
 // MaxTerminalSchemes bounds the imported color schemes.
 const MaxTerminalSchemes = 100
 
-// normalizeSchemes keeps the valid imported schemes, one of each ID, and
-// a chosen scheme that exists.
+// builtinScheme is the built-in scheme with id.
+func builtinScheme(id string) (theme.Scheme, bool) {
+	for _, sc := range theme.Schemes {
+		if sc.ID == id {
+			return sc, true
+		}
+	}
+	return theme.Scheme{}, false
+}
+
+// normalizeSchemes keeps the valid imported schemes, one of each ID, the
+// edits of schemes that exist and show, the known hidden built-ins, and a
+// chosen scheme that is still offered.
 func (s *Settings) normalizeSchemes() {
 	seen := map[string]bool{}
 	var keep []theme.Scheme
@@ -877,10 +897,140 @@ func (s *Settings) normalizeSchemes() {
 		}
 	}
 	s.TerminalSchemes = keep
-	if _, ok := theme.FindScheme(s.TerminalScheme, keep); !ok {
+	var hidden []string
+	for _, id := range s.TerminalSchemesHidden {
+		if _, ok := builtinScheme(id); ok && !slices.Contains(hidden, id) {
+			hidden = append(hidden, id)
+		}
+	}
+	s.TerminalSchemesHidden = hidden
+	var edits []theme.Scheme
+	done := map[string]bool{}
+	for _, sc := range s.TerminalSchemeEdits {
+		if !sc.Valid() || done[sc.ID] || slices.Contains(hidden, sc.ID) || !s.offered(sc.ID) {
+			continue
+		}
+		done[sc.ID] = true
+		edits = append(edits, sc)
+	}
+	s.TerminalSchemeEdits = edits
+	if _, ok := s.FindTerminalScheme(s.TerminalScheme); !ok {
 		s.TerminalScheme = ""
 	}
 }
+
+// offered reports whether id names a built-in or an imported scheme,
+// whether or not it shows.
+func (s *Settings) offered(id string) bool {
+	if _, ok := builtinScheme(id); ok {
+		return true
+	}
+	return slices.ContainsFunc(s.TerminalSchemes, func(sc theme.Scheme) bool { return sc.ID == id })
+}
+
+// TerminalSchemeList is the schemes the terminal offers: the built-in
+// ones the user kept, then the imported ones, each as the user last
+// edited it.
+func (s *Settings) TerminalSchemeList() []theme.Scheme {
+	out := make([]theme.Scheme, 0, len(theme.Schemes)+len(s.TerminalSchemes))
+	for _, sc := range theme.Schemes {
+		if slices.Contains(s.TerminalSchemesHidden, sc.ID) {
+			continue
+		}
+		out = append(out, s.editOf(sc))
+	}
+	for _, sc := range s.TerminalSchemes {
+		out = append(out, s.editOf(sc))
+	}
+	return out
+}
+
+// editOf is sc as the user last edited it, or sc itself.
+func (s *Settings) editOf(sc theme.Scheme) theme.Scheme {
+	if i := slices.IndexFunc(s.TerminalSchemeEdits, func(e theme.Scheme) bool { return e.ID == sc.ID }); i >= 0 {
+		return s.TerminalSchemeEdits[i]
+	}
+	return sc
+}
+
+// FindTerminalScheme is the offered scheme with id.
+func (s *Settings) FindTerminalScheme(id string) (theme.Scheme, bool) {
+	if id == "" || slices.Contains(s.TerminalSchemesHidden, id) {
+		return theme.Scheme{}, false
+	}
+	if sc, ok := builtinScheme(id); ok {
+		return s.editOf(sc), true
+	}
+	for _, sc := range s.TerminalSchemes {
+		if sc.ID == id {
+			return s.editOf(sc), true
+		}
+	}
+	return theme.Scheme{}, false
+}
+
+// TerminalSchemeBase is the scheme id is offered as before any edit: the
+// built-in's own colors, or the ones the user imported.
+func (s *Settings) TerminalSchemeBase(id string) (theme.Scheme, bool) {
+	if sc, ok := builtinScheme(id); ok {
+		return sc, true
+	}
+	for _, sc := range s.TerminalSchemes {
+		if sc.ID == id {
+			return sc, true
+		}
+	}
+	return theme.Scheme{}, false
+}
+
+// SchemeEdited reports whether id is offered with the user's own colors.
+func (s *Settings) SchemeEdited(id string) bool {
+	return slices.ContainsFunc(s.TerminalSchemeEdits, func(e theme.Scheme) bool { return e.ID == id })
+}
+
+// EditTerminalScheme keeps sc, the user's colors for the scheme of its
+// ID, and chooses it.
+func (s *Settings) EditTerminalScheme(sc theme.Scheme) {
+	s.TerminalSchemeEdits = slices.DeleteFunc(slices.Clone(s.TerminalSchemeEdits), func(o theme.Scheme) bool { return o.ID == sc.ID })
+	s.TerminalSchemeEdits = append(s.TerminalSchemeEdits, sc)
+	s.TerminalScheme = sc.ID
+	s.normalizeSchemes()
+}
+
+// RestoreTerminalScheme drops the user's colors for id, back to the
+// scheme's own.
+func (s *Settings) RestoreTerminalScheme(id string) {
+	s.TerminalSchemeEdits = slices.DeleteFunc(slices.Clone(s.TerminalSchemeEdits), func(o theme.Scheme) bool { return o.ID == id })
+	s.normalizeSchemes()
+}
+
+// DeleteTerminalScheme removes a scheme: an imported one is forgotten, a
+// built-in one is hidden. The terminal goes back to the app's colors when
+// it was chosen.
+func (s *Settings) DeleteTerminalScheme(id string) {
+	if _, ok := builtinScheme(id); ok {
+		if !slices.Contains(s.TerminalSchemesHidden, id) {
+			s.TerminalSchemesHidden = append(slices.Clone(s.TerminalSchemesHidden), id)
+		}
+	} else {
+		s.TerminalSchemes = slices.DeleteFunc(slices.Clone(s.TerminalSchemes), func(o theme.Scheme) bool { return o.ID == id })
+	}
+	s.TerminalSchemeEdits = slices.DeleteFunc(slices.Clone(s.TerminalSchemeEdits), func(o theme.Scheme) bool { return o.ID == id })
+	if s.TerminalScheme == id {
+		s.TerminalScheme = ""
+	}
+	s.normalizeSchemes()
+}
+
+// RestoreTerminalSchemes shows the built-in schemes the user deleted
+// again.
+func (s *Settings) RestoreTerminalSchemes() {
+	s.TerminalSchemesHidden = nil
+	s.normalizeSchemes()
+}
+
+// HiddenTerminalSchemes reports whether any built-in scheme was deleted.
+func (s *Settings) HiddenTerminalSchemes() bool { return len(s.TerminalSchemesHidden) > 0 }
 
 // AddTerminalScheme keeps an imported scheme, in place of one of the same
 // name (or of the oldest, when there are too many), and chooses it.
@@ -890,14 +1040,8 @@ func (s *Settings) AddTerminalScheme(sc theme.Scheme) {
 		s.TerminalSchemes = s.TerminalSchemes[n:]
 	}
 	s.TerminalSchemes = append(s.TerminalSchemes, sc)
+	s.TerminalSchemeEdits = slices.DeleteFunc(slices.Clone(s.TerminalSchemeEdits), func(o theme.Scheme) bool { return o.ID == sc.ID })
 	s.TerminalScheme = sc.ID
-	s.normalizeSchemes()
-}
-
-// RemoveTerminalScheme forgets an imported scheme; the terminal goes back
-// to the app's colors when it was chosen.
-func (s *Settings) RemoveTerminalScheme(id string) {
-	s.TerminalSchemes = slices.DeleteFunc(slices.Clone(s.TerminalSchemes), func(o theme.Scheme) bool { return o.ID == id })
 	s.normalizeSchemes()
 }
 

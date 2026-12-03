@@ -9130,6 +9130,26 @@ func (msgs Messages) ColorBlue() string {
 	return Catalog.Format(msgs.locale, "colorBlue", nil)
 }
 
+// ColorBlack says "Black"
+// in the language the app shows.
+func ColorBlack() string { return In(i18n.Locale()).ColorBlack() }
+
+// ColorBlack says "Black"
+// in the language of msgs.
+func (msgs Messages) ColorBlack() string {
+	return Catalog.Format(msgs.locale, "colorBlack", nil)
+}
+
+// ColorWhite says "White"
+// in the language the app shows.
+func ColorWhite() string { return In(i18n.Locale()).ColorWhite() }
+
+// ColorWhite says "White"
+// in the language of msgs.
+func (msgs Messages) ColorWhite() string {
+	return Catalog.Format(msgs.locale, "colorWhite", nil)
+}
+
 // FollowHowTo says "How to follow this shell"
 // in the language the app shows.
 func FollowHowTo() string { return In(i18n.Locale()).FollowHowTo() }
@@ -15172,6 +15192,146 @@ func ErrSchemeImport(name string) string { return In(i18n.Locale()).ErrSchemeImp
 // in the language of msgs.
 func (msgs Messages) ErrSchemeImport(name string) string {
 	return Catalog.Format(msgs.locale, "errSchemeImport", map[string]any{"name": name})
+}
+
+// SchemeEdit says "Edit Colors…"
+// in the language the app shows.
+func SchemeEdit() string { return In(i18n.Locale()).SchemeEdit() }
+
+// SchemeEdit says "Edit Colors…"
+// in the language of msgs.
+func (msgs Messages) SchemeEdit() string {
+	return Catalog.Format(msgs.locale, "schemeEdit", nil)
+}
+
+// SchemeEditTitle says "Edit Color Scheme"
+// in the language the app shows.
+func SchemeEditTitle() string { return In(i18n.Locale()).SchemeEditTitle() }
+
+// SchemeEditTitle says "Edit Color Scheme"
+// in the language of msgs.
+func (msgs Messages) SchemeEditTitle() string {
+	return Catalog.Format(msgs.locale, "schemeEditTitle", nil)
+}
+
+// SchemeEdited says "Edited"
+// in the language the app shows.
+func SchemeEdited() string { return In(i18n.Locale()).SchemeEdited() }
+
+// SchemeEdited says "Edited"
+// in the language of msgs.
+func (msgs Messages) SchemeEdited() string {
+	return Catalog.Format(msgs.locale, "schemeEdited", nil)
+}
+
+// SchemeRestoreDefaults says "Restore Default Colors"
+// in the language the app shows.
+func SchemeRestoreDefaults() string { return In(i18n.Locale()).SchemeRestoreDefaults() }
+
+// SchemeRestoreDefaults says "Restore Default Colors"
+// in the language of msgs.
+func (msgs Messages) SchemeRestoreDefaults() string {
+	return Catalog.Format(msgs.locale, "schemeRestoreDefaults", nil)
+}
+
+// SchemeRestoreAll says "Restore Built-in Schemes"
+// in the language the app shows.
+func SchemeRestoreAll() string { return In(i18n.Locale()).SchemeRestoreAll() }
+
+// SchemeRestoreAll says "Restore Built-in Schemes"
+// in the language of msgs.
+func (msgs Messages) SchemeRestoreAll() string {
+	return Catalog.Format(msgs.locale, "schemeRestoreAll", nil)
+}
+
+// SchemeRestoreAllNote says "You deleted some of the built-in color schemes."
+// in the language the app shows.
+func SchemeRestoreAllNote() string { return In(i18n.Locale()).SchemeRestoreAllNote() }
+
+// SchemeRestoreAllNote says "You deleted some of the built-in color schemes."
+// in the language of msgs.
+func (msgs Messages) SchemeRestoreAllNote() string {
+	return Catalog.Format(msgs.locale, "schemeRestoreAllNote", nil)
+}
+
+// SchemeRestoreAllButton says "Restore"
+// in the language the app shows.
+func SchemeRestoreAllButton() string { return In(i18n.Locale()).SchemeRestoreAllButton() }
+
+// SchemeRestoreAllButton says "Restore"
+// in the language of msgs.
+func (msgs Messages) SchemeRestoreAllButton() string {
+	return Catalog.Format(msgs.locale, "schemeRestoreAllButton", nil)
+}
+
+// SchemeManageNote says "Right-click a scheme to change its colors or delete it."
+// in the language the app shows.
+func SchemeManageNote() string { return In(i18n.Locale()).SchemeManageNote() }
+
+// SchemeManageNote says "Right-click a scheme to change its colors or delete it."
+// in the language of msgs.
+func (msgs Messages) SchemeManageNote() string {
+	return Catalog.Format(msgs.locale, "schemeManageNote", nil)
+}
+
+// SchemeColors says "Colors"
+// in the language the app shows.
+func SchemeColors() string { return In(i18n.Locale()).SchemeColors() }
+
+// SchemeColors says "Colors"
+// in the language of msgs.
+func (msgs Messages) SchemeColors() string {
+	return Catalog.Format(msgs.locale, "schemeColors", nil)
+}
+
+// SchemeForeground says "Foreground"
+// in the language the app shows.
+func SchemeForeground() string { return In(i18n.Locale()).SchemeForeground() }
+
+// SchemeForeground says "Foreground"
+// in the language of msgs.
+func (msgs Messages) SchemeForeground() string {
+	return Catalog.Format(msgs.locale, "schemeForeground", nil)
+}
+
+// SchemeBackground says "Background"
+// in the language the app shows.
+func SchemeBackground() string { return In(i18n.Locale()).SchemeBackground() }
+
+// SchemeBackground says "Background"
+// in the language of msgs.
+func (msgs Messages) SchemeBackground() string {
+	return Catalog.Format(msgs.locale, "schemeBackground", nil)
+}
+
+// SchemeCursor says "Cursor"
+// in the language the app shows.
+func SchemeCursor() string { return In(i18n.Locale()).SchemeCursor() }
+
+// SchemeCursor says "Cursor"
+// in the language of msgs.
+func (msgs Messages) SchemeCursor() string {
+	return Catalog.Format(msgs.locale, "schemeCursor", nil)
+}
+
+// SchemeCursorText says "Cursor Text"
+// in the language the app shows.
+func SchemeCursorText() string { return In(i18n.Locale()).SchemeCursorText() }
+
+// SchemeCursorText says "Cursor Text"
+// in the language of msgs.
+func (msgs Messages) SchemeCursorText() string {
+	return Catalog.Format(msgs.locale, "schemeCursorText", nil)
+}
+
+// SchemeSelection says "Selection"
+// in the language the app shows.
+func SchemeSelection() string { return In(i18n.Locale()).SchemeSelection() }
+
+// SchemeSelection says "Selection"
+// in the language of msgs.
+func (msgs Messages) SchemeSelection() string {
+	return Catalog.Format(msgs.locale, "schemeSelection", nil)
 }
 
 // CommandPalette says "Command Palette"

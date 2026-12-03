@@ -82,18 +82,6 @@ func (s Scheme) Terminal(base Terminal) Terminal {
 	return t
 }
 
-// FindScheme is the scheme with id, built-in or among custom.
-func FindScheme(id string, custom []Scheme) (Scheme, bool) {
-	for _, list := range [][]Scheme{Schemes, custom} {
-		for _, s := range list {
-			if s.ID == id {
-				return s, true
-			}
-		}
-	}
-	return Scheme{}, false
-}
-
 // parseHex reads #RRGGBB.
 func parseHex(h string) (ui.Color, bool) {
 	if len(h) != 7 || h[0] != '#' {

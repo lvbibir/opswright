@@ -210,17 +210,22 @@ func TestSchemes(t *testing.T) {
 	if len(Schemes) != 10 {
 		t.Errorf("%d built-in schemes", len(Schemes))
 	}
+	byID := func(id string) Scheme {
+		for _, s := range Schemes {
+			if s.ID == id {
+				return s
+			}
+		}
+		return Scheme{}
+	}
 	ids := map[string]bool{}
 	for _, s := range Schemes {
 		if !s.Valid() || s.Custom() || ids[s.ID] {
 			t.Errorf("scheme %q: valid %v, custom %v, twice %v", s.ID, s.Valid(), s.Custom(), ids[s.ID])
 		}
 		ids[s.ID] = true
-		if got, ok := FindScheme(s.ID, nil); !ok || got.Name != s.Name {
-			t.Errorf("FindScheme(%q)", s.ID)
-		}
 	}
-	d, _ := FindScheme("dracula", nil)
+	d := byID("dracula")
 	base := DarkTokens().Terminal
 	pal := d.Terminal(base)
 	if pal.Background != ui.Hex("#282A36") || pal.ANSI[4] != ui.Hex("#BD93F9") || pal.Selection != ui.Hex("#44475A") ||
@@ -230,15 +235,8 @@ func TestSchemes(t *testing.T) {
 	if !d.Dark() {
 		t.Error("dracula is not dark")
 	}
-	if l, _ := FindScheme("solarized-light", nil); l.Dark() {
+	if byID("solarized-light").Dark() {
 		t.Error("solarized light is dark")
-	}
-	custom := []Scheme{{ID: CustomPrefix + "x", Name: "x"}}
-	if s, ok := FindScheme(CustomPrefix+"x", custom); !ok || !s.Custom() {
-		t.Error("custom scheme not found")
-	}
-	if _, ok := FindScheme("nope", custom); ok {
-		t.Error("found an unknown scheme")
 	}
 	bad := d
 	bad.ANSI[3] = "#12345"

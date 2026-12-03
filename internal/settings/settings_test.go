@@ -284,7 +284,7 @@ func TestTerminalSchemes(t *testing.T) {
 	if got, err := Load(p); err != nil || !reflect.DeepEqual(got, s) {
 		t.Fatalf("round trip %+v %v", got.TerminalSchemes, err)
 	}
-	s.RemoveTerminalScheme(sc.ID)
+	s.DeleteTerminalScheme(sc.ID)
 	if s.TerminalScheme != "" || len(s.TerminalSchemes) != 0 {
 		t.Errorf("removed scheme still chosen: %q", s.TerminalScheme)
 	}
@@ -301,6 +301,61 @@ func TestTerminalSchemes(t *testing.T) {
 	}
 	if len(s.TerminalSchemes) != MaxTerminalSchemes || s.TerminalScheme != sc.ID || s.TerminalSchemes[0].ID != theme.CustomPrefix+"xx" {
 		t.Errorf("%d schemes, chosen %q", len(s.TerminalSchemes), s.TerminalScheme)
+	}
+}
+
+func TestTerminalSchemeEdits(t *testing.T) {
+	s := Default()
+	s.TerminalScheme = "nord"
+	// Editing a built-in keeps its own colors as the base, and offers the edit.
+	edited := theme.Schemes[3]
+	edited.Background = "#000010"
+	s.EditTerminalScheme(edited)
+	if !s.SchemeEdited("nord") || s.TerminalScheme != "nord" || len(s.TerminalSchemeEdits) != 1 {
+		t.Fatalf("edit not kept: %+v", s.TerminalSchemeEdits)
+	}
+	if sc, ok := s.FindTerminalScheme("nord"); !ok || sc.Background != "#000010" {
+		t.Fatalf("edit not offered: %+v", sc)
+	}
+	if base, ok := s.TerminalSchemeBase("nord"); !ok || base.Background != theme.Schemes[3].Background {
+		t.Fatalf("base %+v", base)
+	}
+	// Restoring drops the edit.
+	s.RestoreTerminalScheme("nord")
+	if s.SchemeEdited("nord") || len(s.TerminalSchemeEdits) != 0 {
+		t.Fatalf("edit not dropped: %+v", s.TerminalSchemeEdits)
+	}
+	// Deleting a built-in hides it, and restoring the built-ins shows it again.
+	s.DeleteTerminalScheme("nord")
+	if _, ok := s.FindTerminalScheme("nord"); ok || !s.HiddenTerminalSchemes() {
+		t.Fatalf("nord not deleted: %+v", s.TerminalSchemesHidden)
+	}
+	s.RestoreTerminalSchemes()
+	if _, ok := s.FindTerminalScheme("nord"); !ok || s.HiddenTerminalSchemes() {
+		t.Fatalf("nord not restored: %+v", s.TerminalSchemesHidden)
+	}
+	// A chosen scheme that is deleted goes back to the app's colors.
+	s.TerminalScheme = "nord"
+	s.DeleteTerminalScheme("nord")
+	if s.TerminalScheme != "" {
+		t.Errorf("a deleted chosen scheme is still chosen: %q", s.TerminalScheme)
+	}
+
+	// An edit of a scheme that does not exist, of a broken one, or of a
+	// hidden one is dropped; an unknown hidden ID is forgotten.
+	s = Default()
+	gone := theme.Schemes[0]
+	gone.ID = "gone"
+	s.TerminalSchemesHidden = []string{"nord", "nope", "nord"}
+	s.TerminalSchemeEdits = []theme.Scheme{gone, {ID: "dracula", Name: "x"}}
+	s.Normalize()
+	if !slices.Equal(s.TerminalSchemesHidden, []string{"nord"}) || len(s.TerminalSchemeEdits) != 0 {
+		t.Fatalf("not normalized: hidden %v, edits %+v", s.TerminalSchemesHidden, s.TerminalSchemeEdits)
+	}
+	s.TerminalSchemeEdits = []theme.Scheme{theme.Schemes[3]}
+	s.Normalize()
+	if len(s.TerminalSchemeEdits) != 0 {
+		t.Errorf("an edit of a hidden scheme was kept: %+v", s.TerminalSchemeEdits)
 	}
 }
 
