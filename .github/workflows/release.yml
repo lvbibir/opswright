@@ -197,7 +197,11 @@ jobs:
           m="dist/update-${{ matrix.goos }}-${{ matrix.goarch }}.json"
           # The archive and the deltas are this release's ("previous" names
           # other releases); jq fails the step when it cannot read them.
-          names="$(jq -r '[.url, (.deltas[]?.url)] | .[] | split("/") | last' "$m")"
+          # jq on Windows ends its lines with CRLF, and the command
+          # substitution drops the CR of the last line only, so every name
+          # before it keeps one: drop them, or no name matches a file
+          # (2.1.0, the first release with a delta, failed on exactly that).
+          names="$(jq -r '[.url, (.deltas[]?.url)] | .[] | split("/") | last' "$m" | tr -d '\r')"
           for name in $names; do
             [ -f "dist/$name" ] || { echo "::error::$m names $name, which no asset matches"; exit 1; }
           done
