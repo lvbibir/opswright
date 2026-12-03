@@ -17,12 +17,12 @@ func intp(n int) *int { return &n }
 var All = []Spec{
 	{
 		Name:        "list_groups",
-		Description: "List the host groups and how many hosts each has. Hosts outside any group are counted as ungrouped.",
+		Description: "List the host groups and how many hosts each has. Hosts that belong to no group are counted as ungrouped_hosts.",
 		Exposes:     AgentAPI,
 	},
 	{
 		Name:        "list_hosts",
-		Description: "List saved SSH hosts: id, name, group, address and port, and whether the host lets agents run as root (elevate). Give group to list one group only (an empty string lists the ungrouped hosts).",
+		Description: "List saved hosts: id, name, group, address, port and protocol, and whether agents may run as root on the host (elevate). Give group to list one group only (an empty string lists the ungrouped hosts); connect needs a host whose protocol is ssh.",
 		Exposes:     AgentAPI,
 		Props: []Prop{
 			{Name: "group", Type: "string", Description: "Only hosts in this group"},
@@ -30,7 +30,7 @@ var All = []Spec{
 	},
 	{
 		Name:        "connect",
-		Description: "Open an SSH connection to a saved host with the credentials saved in Opswright, which are never revealed. Returns a session_id for run_command. Fails if the host needs a password or passphrase typed, or its host key is not trusted yet. elevate \"on\" runs every command as root, \"auto\" retries a command as root when it is denied, and \"off\" (the default) never elevates; elevation needs a su password saved for the host (list_hosts reports that as elevate).",
+		Description: "Open an SSH connection to a saved host using the credentials Opswright holds; they are never revealed to you. Returns a session_id for run_command. Fails if the host needs a password or passphrase typed, or its host key is not trusted yet. elevate \"on\" runs every command as root, \"auto\" retries a command as root when it is denied, and \"off\" (the default) never elevates. Elevation needs a su password saved for the host; list_hosts reports elevate true for such a host.",
 		Exposes:     AgentAPI,
 		CanRoot:     true,
 		Props: []Prop{
@@ -83,7 +83,7 @@ var All = []Spec{
 	},
 	{
 		Name:        "run_command",
-		Description: "Run one shell command (sh -c) on the host and return its exit_code and combined output, at most 1 MiB. as_root runs one command as root; it works only where a su password is saved for the host. The command is stopped when it times out or the request is cancelled.",
+		Description: "Run one shell command (sh -c) on the host and return its exit code and combined output, at most 1 MiB. as_root runs one command as root; it works only where a su password is saved for the host. The command is stopped when it times out or the request is cancelled.",
 		Exposes:     BuiltinSSH | AgentAPI,
 		CanRoot:     true,
 		Props: []Prop{
@@ -105,7 +105,7 @@ var All = []Spec{
 		Description: "Close a session made with connect.",
 		Exposes:     AgentAPI,
 		Props: []Prop{
-			{Name: "session_id", Type: "string", Required: true},
+			{Name: "session_id", Type: "string", Description: "The session_id from connect", Required: true},
 		},
 	},
 	{
