@@ -1,15 +1,14 @@
 package app
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
+	"github.com/lvbibir/opswright/internal/ai/tool"
 	"github.com/lvbibir/opswright/internal/mcp"
 )
 
@@ -21,8 +20,10 @@ const skillName = "opswright"
 const skillHead = "---\nname: " + skillName + "\n"
 
 // skillText is the skill's SKILL.md: when an agent should use Opswright and
-// how to call its open API at base with token, a section per tool.
-func skillText(base, token string, tools []mcp.Tool) string {
+// how to call its open API at base with token, a section per tool. Each
+// argument is rendered from the tool Spec, so the enum and the bounds of a
+// number reach the agent too.
+func skillText(base, token string, tools []tool.Spec) string {
 	api := base + mcp.APIPath
 	var b strings.Builder
 	b.WriteString(skillHead)
@@ -64,39 +65,44 @@ curl -sS -X POST %[1]s/run_command \
 ## Tools
 `, api, token)
 	for _, t := range tools {
-		var sc struct {
-			Properties map[string]struct {
-				Type        string `json:"type"`
-				Description string `json:"description"`
-			} `json:"properties"`
-			Required []string `json:"required"`
-		}
-		_ = json.Unmarshal(t.Schema, &sc)
 		fmt.Fprintf(&b, "\n### %s\n\n%s\n", t.Name, t.Description)
-		if len(sc.Properties) == 0 {
+		props := t.PropsFor(tool.AgentAPI)
+		if len(props) == 0 {
 			b.WriteString("\nNo arguments.\n")
 			continue
 		}
 		b.WriteString("\n")
-		names := make([]string, 0, len(sc.Properties))
-		for n := range sc.Properties {
-			names = append(names, n)
-		}
-		slices.Sort(names)
-		for _, n := range names {
-			p := sc.Properties[n]
-			kind := p.Type
-			if slices.Contains(sc.Required, n) {
-				kind += ", required"
-			}
-			line := fmt.Sprintf("- `%s` (%s)", n, kind)
-			if p.Description != "" {
-				line += ": " + p.Description
-			}
-			b.WriteString(line + "\n")
+		for _, p := range props {
+			b.WriteString(skillArg(p) + "\n")
 		}
 	}
 	return b.String()
+}
+
+// skillArg is one argument as the skill lists it: its type, whether the
+// caller must give it, the values an enum allows and the bounds of a
+// number.
+func skillArg(p tool.Prop) string {
+	kind := p.Type
+	if p.Required {
+		kind += ", required"
+	}
+	if len(p.Enum) > 0 {
+		kind += ", one of: " + strings.Join(p.Enum, ", ")
+	}
+	switch {
+	case p.Min != nil && p.Max != nil:
+		kind += fmt.Sprintf(", %d..%d", *p.Min, *p.Max)
+	case p.Min != nil:
+		kind += fmt.Sprintf(", at least %d", *p.Min)
+	case p.Max != nil:
+		kind += fmt.Sprintf(", at most %d", *p.Max)
+	}
+	line := fmt.Sprintf("- `%s` (%s)", p.Name, kind)
+	if p.Description != "" {
+		line += ": " + p.Description
+	}
+	return line
 }
 
 // skillTarget is an agent whose skills folder the skill can be put in.

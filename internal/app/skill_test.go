@@ -7,19 +7,21 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/lvbibir/opswright/internal/ai/tool"
 	"github.com/lvbibir/opswright/internal/mcp"
 )
 
 func TestSkillText(t *testing.T) {
-	a, _ := newTestApp(t)
-	text := skillText("http://127.0.0.1:4000", "tok-123", a.mcpHandler("tok-123").Tools)
+	text := skillText("http://127.0.0.1:4000", "tok-123", tool.For(tool.AgentAPI))
 	for _, want := range []string{
 		"---\nname: opswright\ndescription: ",
 		"Base URL: http://127.0.0.1:4000/api/v1",
 		"Authorization: Bearer tok-123",
 		"### run_command",
+		"- `session_id` (string, required): The session_id from connect",
 		"- `host_id` (string, required): The id from list_hosts",
-		"- `timeout_seconds` (integer): Default 60",
+		"- `elevate` (string, one of: off, auto, on): Whether commands may run as root; default off",
+		"- `timeout` (integer, 5..1800): Seconds; default 60.",
 		"### list_groups\n\nList the host groups",
 	} {
 		if !strings.Contains(text, want) {

@@ -104,7 +104,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		tools := make([]map[string]any, 0, len(h.Tools))
 		for _, t := range h.Tools {
-			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "input_schema": t.Schema})
+			tools = append(tools, map[string]any{"name": t.Name, "description": t.Description, "inputSchema": t.Schema})
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"tools": tools})
 	case strings.HasPrefix(p, APIPath+"/"):

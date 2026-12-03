@@ -143,8 +143,12 @@ func TestAPIAndSkill(t *testing.T) {
 		return w
 	}
 	out := decode(t, do(http.MethodGet, APIPath, "", nil))
-	if tools := out["tools"].([]any); len(tools) != 2 || tools[1].(map[string]any)["name"] != "fail" {
+	tools := out["tools"].([]any)
+	if len(tools) != 2 || tools[1].(map[string]any)["name"] != "fail" {
 		t.Fatalf("list %v", out)
+	}
+	if _, ok := tools[0].(map[string]any)["inputSchema"]; !ok {
+		t.Fatalf("the API list does not use inputSchema: %v", out)
 	}
 	out = decode(t, do(http.MethodPost, APIPath+"/echo", `{"a":1}`, nil))
 	if out["result"].(map[string]any)["a"] != float64(1) {
