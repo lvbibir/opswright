@@ -36,7 +36,7 @@ func TestNormalize(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if s.Theme != theme.Auto || s.Language != "" || s.TerminalFontSize != 13 || s.TerminalLineHeight != 100 || s.TerminalCharWidth != 100 || s.TransferConcurrency != 3 || s.OpenConfirmMB != 10 || s.FilesSplit != 50 || s.FilesDual || s.EditorTreeWidth != 240 {
+	if s.Theme != theme.Dark || s.Language != "" || s.TerminalFontSize != 13 || s.TerminalLineHeight != 100 || s.TerminalCharWidth != 100 || s.TransferConcurrency != 3 || s.OpenConfirmMB != 10 || s.FilesSplit != 50 || s.FilesDual || s.EditorTreeWidth != 240 {
 		t.Errorf("not normalized: %+v", s)
 	}
 }
