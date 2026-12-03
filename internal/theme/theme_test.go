@@ -18,9 +18,11 @@ func TestBrandIsFixed(t *testing.T) {
 		if tk.Accent != want {
 			t.Errorf("dark=%v accent %+v, want brand", tk.Dark, tk.Accent)
 		}
-		if tk.Terminal.Cursor != want {
-			t.Errorf("dark=%v cursor %+v, want brand", tk.Dark, tk.Terminal.Cursor)
-		}
+	}
+	// The terminal cursor is the brand blue of the light appearance; the
+	// dark one belongs to the scheme it comes from.
+	if got := LightTokens().Terminal.Cursor; got != want {
+		t.Errorf("light terminal cursor %+v, want brand", got)
 	}
 }
 
@@ -60,6 +62,10 @@ func TestContrast(t *testing.T) {
 		}
 		if c := Contrast(tk.Terminal.Foreground, tk.Terminal.Background); c < 7 {
 			t.Errorf("dark=%v terminal contrast %.2f < 7", tk.Dark, c)
+		}
+		// The cursor block covers text, which is drawn in CursorText.
+		if c := Contrast(tk.Terminal.CursorText, tk.Terminal.Cursor); c < 3 {
+			t.Errorf("dark=%v cursor text contrast %.2f < 3", tk.Dark, c)
 		}
 		if tk.Dark != (Luminance(tk.Background) < 0.2) {
 			t.Errorf("dark=%v background luminance %.2f", tk.Dark, Luminance(tk.Background))

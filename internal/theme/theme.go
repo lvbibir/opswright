@@ -232,19 +232,23 @@ func makeDarkTokens() Tokens {
 		Fill:           ui.RGBA(0xFF, 0xFF, 0xFF, 0.07),
 		Card:           Shadow{0, 1, 3, 0, ui.RGBA(0, 0, 0, 0.35)},
 		Lift:           Shadow{0, 14, 40, 0, ui.RGBA(0, 0, 0, 0.50)},
+		// The terminal follows the dark canvas: the Campbell scheme's colors
+		// on it. CursorText is the background, since the white cursor block
+		// covers text, and the selection is that white faded, since the view
+		// keeps the color of the text under a fill.
 		Terminal: Terminal{
-			Foreground:   ui.Hex("#D8DEE9"),
-			Background:   ui.Hex("#161618"),
-			Cursor:       Brand,
-			CursorText:   ui.Hex("#FFFFFF"),
-			Selection:    Brand.Alpha(0.38),
+			Foreground:   ui.Hex("#CCCCCC"),
+			Background:   ui.Hex("#11151B"),
+			Cursor:       ui.Hex("#FFFFFF"),
+			CursorText:   ui.Hex("#11151B"),
+			Selection:    ui.RGBA(0xFF, 0xFF, 0xFF, 0.30),
 			Match:        ui.RGBA(0xF5, 0xB0, 0x00, 0.35),
 			MatchCurrent: ui.RGBA(0xF5, 0x8A, 0x00, 0.75),
 			ANSI: [16]ui.Color{
-				ui.Hex("#2E3440"), ui.Hex("#F0626A"), ui.Hex("#7FCF8A"), ui.Hex("#E9C46A"),
-				Brand, ui.Hex("#C08CF0"), ui.Hex("#5CC8D7"), ui.Hex("#C9D1DC"),
-				ui.Hex("#5C6675"), ui.Hex("#FF7B83"), ui.Hex("#9BE3A5"), ui.Hex("#F4D58A"),
-				ui.Hex("#5BA8FD"), ui.Hex("#D4A9F7"), ui.Hex("#86DCE6"), ui.Hex("#F2F5F9"),
+				ui.Hex("#0C0C0C"), ui.Hex("#C50F1F"), ui.Hex("#13A10E"), ui.Hex("#C19C00"),
+				ui.Hex("#0037DA"), ui.Hex("#881798"), ui.Hex("#3A96DD"), ui.Hex("#CCCCCC"),
+				ui.Hex("#767676"), ui.Hex("#E74856"), ui.Hex("#16C60C"), ui.Hex("#F9F1A5"),
+				ui.Hex("#3B78FF"), ui.Hex("#B4009E"), ui.Hex("#61D6D6"), ui.Hex("#F2F2F2"),
 			},
 		},
 	}
