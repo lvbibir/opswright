@@ -165,3 +165,24 @@ func TestMCPEnableWaitsForMasterPassword(t *testing.T) {
 	a.syncMCP()
 	waitFor(t, tt, "the MCP endpoint started", func() bool { return a.mcp.srv != nil })
 }
+
+// TestLockStopsAgentAccess: a manual lock stops the endpoint and its
+// agent sessions, and the next unlock starts it again.
+func TestLockStopsAgentAccess(t *testing.T) {
+	a, tt, _ := lockTestApp(t)
+	setMasterPassword(t, a, tt, "correct horse")
+	s := a.Settings()
+	s.MCPPort = freePort(t)
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.setMCP(true); err != nil || a.mcp.srv == nil {
+		t.Fatalf("the endpoint did not start: %v %v", err, a.mcp.err)
+	}
+	a.LockApp()
+	if a.mcp.srv != nil {
+		t.Fatal("agent access outlived the lock")
+	}
+	unlockApp(t, a, tt, "correct horse")
+	waitFor(t, tt, "the endpoint came back", func() bool { return a.mcp.srv != nil })
+}

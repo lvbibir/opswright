@@ -112,6 +112,10 @@ func (a *App) LockApp() {
 	if err := a.kc.Lock(); err != nil {
 		log.Printf("opswright: locking the secret store failed: %v", err)
 	}
+	// The agent endpoint dies with the lock: a bearer token must not
+	// outlive the master key, and a session it holds keeps its pooled
+	// connection. afterUnlock starts it again.
+	a.stopMCP()
 	a.unlock.secretsReady.Store(false)
 	l.locked = true
 	l.password, l.confirm, l.err, l.hold = "", "", "", focusHold{}

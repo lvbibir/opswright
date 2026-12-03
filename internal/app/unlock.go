@@ -124,9 +124,11 @@ func (a *App) afterUnlock() {
 	if !a.unlock.servicesStarted {
 		a.unlock.servicesStarted = true
 		a.autoStartForwards()
-		a.syncMCP()
 		a.startAutoBackup()
 	}
+	// A manual lock stops the agent endpoint, so it is started on every
+	// unlock, not only the first: syncMCP stops and starts as it needs.
+	a.syncMCP()
 }
 
 func (a *App) openSecrets() (*keychain.Keychain, error) {

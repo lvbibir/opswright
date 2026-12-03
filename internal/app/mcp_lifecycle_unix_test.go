@@ -47,7 +47,7 @@ func waitMCPFile(t *testing.T, path string) {
 }
 
 func TestMCPCancelSharedCommand(t *testing.T) {
-	for _, stop := range []string{"disconnect", "stop", "rotate"} {
+	for _, stop := range []string{"disconnect", "stop", "rotate", "lock"} {
 		t.Run(stop, func(t *testing.T) {
 			a, _, _, h := bashHost(t)
 			if stop == "rotate" {
@@ -94,6 +94,10 @@ func TestMCPCancelSharedCommand(t *testing.T) {
 				if err := a.newMCPToken(); err != nil {
 					t.Fatal(err)
 				}
+			case "lock":
+				// A manual lock stops the endpoint, and the token must not
+				// outlive the master key.
+				a.LockApp()
 			}
 			select {
 			case err := <-done:
