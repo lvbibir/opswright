@@ -30,6 +30,64 @@ func TestSkillText(t *testing.T) {
 	}
 }
 
+// TestSkillMarker: the SKILL.md identifies the endpoint and token it was
+// written for, without repeating the token, and a foreign file has none.
+func TestSkillMarker(t *testing.T) {
+	text := skillText("http://127.0.0.1:4000", "tok-123", tool.For(tool.AgentAPI))
+	m := skillMarkOf([]byte(text))
+	if m == "" || m != skillMarker("http://127.0.0.1:4000", "tok-123") {
+		t.Fatalf("marker %q", m)
+	}
+	if strings.Contains(m, "tok-123") {
+		t.Fatalf("the marker repeats the token: %q", m)
+	}
+	if skillMarker("http://127.0.0.1:4000", "tok-456") == m || skillMarker("http://127.0.0.1:4001", "tok-123") == m {
+		t.Fatal("the marker does not follow the token or the port")
+	}
+	if skillMarkOf([]byte("# hello")) != "" {
+		t.Fatal("a foreign file reported a marker")
+	}
+}
+
+// TestSkillStaleWhileAccessOff: the state of an installed skill is decided
+// by the endpoint and token it was written for, so a skill installed for
+// another port reads as stale even while agent access is off.
+func TestSkillStaleWhileAccessOff(t *testing.T) {
+	a, _ := newTestApp(t)
+	if err := os.MkdirAll(filepath.Join(a.p.HomeDir, ".agents"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	tgt := a.skillTargets()[2]
+	s := a.Settings()
+	s.MCPPort = freePort(t)
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.setMCP(true); err != nil || a.mcp.srv == nil {
+		t.Fatalf("start: %v %v", err, a.mcp.err)
+	}
+	if err := a.installSkill(tgt); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.skillStateOf(tgt); got != skillCurrent {
+		t.Fatalf("a fresh install is %v", got)
+	}
+	if err := a.setMCP(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.skillStateOf(tgt); got != skillCurrent {
+		t.Fatalf("off with the same endpoint: %v", got)
+	}
+	s = a.Settings()
+	s.MCPPort = freePort(t)
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.skillStateOf(tgt); got != skillStale {
+		t.Fatalf("off with another endpoint: %v", got)
+	}
+}
+
 func TestSkillInject(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1100, 2600)

@@ -36,6 +36,11 @@ type mcpState struct {
 	// skill is the SKILL.md served and installed, for this token and port.
 	skill    string
 	skillErr error
+	// skillMark identifies what an installed skill should hold for the
+	// current endpoint and token. It is kept while agent access is off,
+	// so a skill installed for another port or token reads as stale
+	// rather than current.
+	skillMark string
 
 	mu         sync.Mutex
 	sessions   []*mcpSession
@@ -135,19 +140,29 @@ var errMCPNeedsInput = errors.New("this host needs a password or passphrase type
 // settings' address and port. Restarting drops every agent connection.
 func (a *App) syncMCP() {
 	a.stopMCP()
-	if !a.unlocked() || !a.settings.MCPEnabled {
+	if !a.unlocked() {
 		return
 	}
 	tok, err := a.mcpToken()
 	if err == nil {
-		h := a.mcpHandler(tok)
-		skill := skillText(mcp.Base(a.settings.MCPHost, a.settings.MCPPort), tok, tool.For(tool.AgentAPI))
-		h.Skill = func() string { return skill }
-		a.mcp.token, a.mcp.skill = tok, skill
-		a.mcp.srv, err = mcp.Listen(a.settings.MCPHost, a.settings.MCPPort, h)
+		base := mcp.Base(a.settings.MCPHost, a.settings.MCPPort)
+		// The marker is what an installed skill is compared against, so it
+		// is kept even while agent access is off.
+		a.mcp.skillMark = skillMarker(base, tok)
+		if a.settings.MCPEnabled {
+			h := a.mcpHandler(tok)
+			skill := skillText(base, tok, tool.For(tool.AgentAPI))
+			h.Skill = func() string { return skill }
+			a.mcp.token, a.mcp.skill = tok, skill
+			a.mcp.srv, err = mcp.Listen(a.settings.MCPHost, a.settings.MCPPort, h)
+		}
 	}
-	a.mcp.err = err
-	if err == nil {
+	// With agent access off, stopMCP already cleared it: a token error
+	// must not report a failed stop.
+	if a.settings.MCPEnabled {
+		a.mcp.err = err
+	}
+	if a.mcp.srv != nil {
 		a.mcp.skillErr = a.refreshSkills()
 	}
 }

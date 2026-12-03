@@ -1,6 +1,7 @@
 package app
 
 import (
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -19,15 +20,42 @@ const skillName = "opswright"
 // not Opswright's and is never overwritten on its own.
 const skillHead = "---\nname: " + skillName + "\n"
 
+// skillFormat is the layout version of the SKILL.md: bump it when the text
+// changes enough that an installed copy must be rewritten.
+const skillFormat = 1
+
+// skillMarker identifies the SKILL.md an install holds: the endpoint it was
+// generated for, a fingerprint of the token, and the layout version. It is
+// an HTML comment, so a rendered skill shows nothing of it.
+func skillMarker(base, token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return fmt.Sprintf("<!-- opswright skill=%d base=%s token=%x -->", skillFormat, base, sum[:4])
+}
+
+// skillMarkOf is the marker line an installed SKILL.md carries, or "" when
+// it has none: a file written before the marker existed, or another
+// program's file that happens to pass the ownership check.
+func skillMarkOf(b []byte) string {
+	for line := range strings.SplitSeq(string(b), "\n") {
+		if strings.HasPrefix(line, "<!-- opswright skill=") {
+			return line
+		}
+	}
+	return ""
+}
+
 // skillText is the skill's SKILL.md: when an agent should use Opswright and
 // how to call its open API at base with token, a section per tool. Each
 // argument is rendered from the tool Spec, so the enum and the bounds of a
-// number reach the agent too.
+// number reach the agent too. The marker identifies the endpoint and token
+// the file was written for, so staleness is decided by metadata and not by
+// the whole text.
 func skillText(base, token string, tools []tool.Spec) string {
 	api := base + mcp.APIPath
 	var b strings.Builder
 	b.WriteString(skillHead)
 	b.WriteString("description: Operate the user's SSH servers saved in Opswright (list groups and hosts, open a connection, run shell commands) through Opswright's local API. Use when the user asks to check, change or troubleshoot one of their servers.\n---\n\n")
+	fmt.Fprintf(&b, "%s\n\n", skillMarker(base, token))
 	fmt.Fprintf(&b, `# Opswright
 
 Opswright is the SSH client on this computer that holds the user's hosts. Its local API runs commands on them with the credentials saved in Opswright, which you never see.
@@ -158,7 +186,12 @@ func (a *App) skillStateOf(t skillTarget) skillState {
 		}
 		return skillMissing
 	}
-	if a.mcp.skill != "" && string(b) != a.mcp.skill {
+	if a.mcp.skillMark == "" {
+		// Agent access has not been set up this run: there is nothing to
+		// compare the file against, so it is left as it is.
+		return skillCurrent
+	}
+	if skillMarkOf(b) != a.mcp.skillMark {
 		return skillStale
 	}
 	return skillCurrent
