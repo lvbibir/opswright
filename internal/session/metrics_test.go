@@ -483,17 +483,18 @@ func TestDeltaCPUMemoryDiskAndNetwork(t *testing.T) {
 	}
 }
 
-func TestMetricsCommandQuotesMount(t *testing.T) {
-	cmd := MetricsCommand(99, "/mnt/my disk")
-	if !strings.HasSuffix(cmd, " 2 '/mnt/my disk'") {
-		t.Fatalf("suffix %q", endOf(cmd, 40))
+func TestMetricsArgs(t *testing.T) {
+	args := metricsArgs(99, "/mnt/my disk")
+	if len(args) != 2 || args[0] != "2" || args[1] != "/mnt/my disk" {
+		t.Fatalf("args %q", args)
 	}
-	bad := MetricsCommand(1, "/data/$(reboot)")
-	if strings.Contains(bad, "reboot") {
-		t.Fatal("rejected mount was interpolated")
+	bad := metricsArgs(1, "/data/$(reboot)")
+	if len(bad) != 1 || bad[0] != "1" {
+		t.Fatalf("rejected mount %q", bad)
 	}
-	if !strings.HasSuffix(bad, " 1 ''") {
-		t.Fatalf("suffix %q", endOf(bad, 20))
+	empty := metricsArgs(5, "")
+	if len(empty) != 1 || empty[0] != "5" {
+		t.Fatalf("empty mount %q", empty)
 	}
 	if !MetricsMountOK("/mnt/数据") || !MetricsMountOK("") || MetricsMountOK("relative") || MetricsMountOK("/a'") {
 		t.Fatal("mount check")
@@ -501,30 +502,29 @@ func TestMetricsCommandQuotesMount(t *testing.T) {
 	if MetricsInterval(10) != 10 || MetricsInterval(3) != 2 {
 		t.Fatal("interval")
 	}
-	if strings.Contains(metricsScript, "'") || strings.Contains(metricsScript, "`") {
-		t.Fatal("script cannot be wrapped in single quotes")
-	}
 	// <<<OPSWRIGHT is the frame marker. Anything else starting with << is a here-document.
 	if strings.Contains(strings.ReplaceAll(metricsScript, "<<<OPSWRIGHT", ""), "<<") {
 		t.Fatal("here-document would be written to a temp file")
 	}
 }
 
-func TestMetricsCommandFitsDropbear(t *testing.T) {
-	for _, mount := range []string{"", "/mnt/my disk", "/mnt/数据", "/" + strings.Repeat("x", 255)} {
-		for _, interval := range []int{0, 1, 2, 5, 10} {
-			cmd := MetricsCommand(interval, mount)
-			if len(cmd) > 9000 {
-				t.Fatalf("exec command is %d bytes; Dropbear limits strings to 9000 bytes", len(cmd))
-			}
-		}
+// TestScriptCommandHoldsNoScript: the script travels on stdin, so the
+// command line is short whatever the script is, and Dropbear's limit on a
+// command string never applies to it.
+func TestScriptCommandHoldsNoScript(t *testing.T) {
+	cmd := scriptCommand(metricsArgs(10, "/"+strings.Repeat("x", 255)))
+	if len(cmd) > 9000 {
+		t.Fatalf("exec command is %d bytes; Dropbear limits strings to 9000 bytes", len(cmd))
+	}
+	if strings.Contains(cmd, "OPSWRIGHT") || strings.Contains(cmd, "/proc/") {
+		t.Fatalf("the script is in the command line: %s", endOf(cmd, 60))
 	}
 }
 
-func TestMetricsCommandReadsStdin(t *testing.T) {
+func TestMetricsArgsReachTheScript(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, skipNoSh(t), "-c", MetricsCommand(99, "/mnt/my disk"))
+	cmd := exec.CommandContext(ctx, skipNoSh(t), "-c", scriptCommand(metricsArgs(99, "/mnt/my disk")))
 	cmd.Stdin = strings.NewReader("printf '%s\\n' \"$1\" \"$2\"\n")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -554,13 +554,13 @@ func skipNoSh(t *testing.T) string {
 	return sh
 }
 
-func TestMetricsCommandSyntax(t *testing.T) {
+func TestMetricsScriptSyntax(t *testing.T) {
 	sh := skipNoSh(t)
 	out, err := exec.Command(sh, "-n", "-c", metricsScript).CombinedOutput()
 	if err != nil {
 		t.Fatalf("script: %v %s", err, out)
 	}
-	quoted := MetricsCommand(2, "/mnt/my disk")
+	quoted := scriptCommand(metricsArgs(2, "/mnt/my disk"))
 	out, err = exec.Command(sh, "-n", "-c", quoted).CombinedOutput()
 	if err != nil {
 		t.Fatalf("command: %v %s", err, out)
@@ -862,7 +862,7 @@ func TestMetricsScriptCPUCountBeyondCoreRows(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, tt := range []struct{ name, script string }{
-		{"linux", strings.ReplaceAll(metricsScript[:at], "/proc/stat", shellQuote(stat)) + "\nread_stat\n"},
+		{"linux", strings.ReplaceAll(metricsScript[:at], "/proc/stat", ShellQuote(stat)) + "\nread_stat\n"},
 		{"bsd", metricsScript[:at] + `
 sysctl() {
   case $2 in
@@ -1208,7 +1208,7 @@ func TestCollectorStreamsScriptKeepsTerminal(t *testing.T) {
 	waitText(t, s, "Welcome")
 	c := NewCollector()
 	defer c.Stop()
-	c.Start(s.Client(), 1, "")
+	c.Start(SSH{Client: s.Client()}, 1, "")
 	waitFor(t, "metrics or lost transport", func() bool {
 		r, _ := c.View()
 		return r.OS != "" || s.Status().State != Connected
@@ -1248,18 +1248,18 @@ func TestCollectorReadsOneCommand(t *testing.T) {
 	client := dialClient(t, srv)
 	c := NewCollector()
 	defer c.Stop()
-	c.Start(client, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
 	waitFor(t, "cpu", func() bool {
 		r, reason := c.View()
 		return reason == "" && r.CPUOK && r.CPU == 50
 	})
-	c.Start(client, 2, "")
-	c.Start(client, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
 	time.Sleep(100 * time.Millisecond)
 	if starts.Load() != 1 {
 		t.Fatalf("starts %d", starts.Load())
 	}
-	c.Start(client, 10, "")
+	c.Start(SSH{Client: client}, 10, "")
 	waitFor(t, "restart", func() bool { return starts.Load() == 2 })
 }
 
@@ -1275,12 +1275,12 @@ func TestCollectorFailureDoesNotRetry(t *testing.T) {
 	client := dialClient(t, srv)
 	c := NewCollector()
 	defer c.Stop()
-	c.Start(client, 2, "/data")
+	c.Start(SSH{Client: client}, 2, "/data")
 	waitFor(t, "parse failure", func() bool {
 		_, reason := c.View()
 		return reason == ReasonParse
 	})
-	c.Start(client, 10, "/data")
+	c.Start(SSH{Client: client}, 10, "/data")
 	time.Sleep(150 * time.Millisecond)
 	if starts.Load() != 1 {
 		t.Fatalf("retried a failed client: %d", starts.Load())
@@ -1293,7 +1293,7 @@ func TestCollectorFailureDoesNotRetry(t *testing.T) {
 	}
 	c2 := NewCollector()
 	defer c2.Stop()
-	c2.Start(dialClient(t, srv), 2, "")
+	c2.Start(SSH{Client: dialClient(t, srv)}, 2, "")
 	waitFor(t, "shell", func() bool {
 		_, reason := c2.View()
 		return reason == ReasonShell
@@ -1311,12 +1311,12 @@ func TestCollectorRetriesAfterNewClient(t *testing.T) {
 	}
 	c := NewCollector()
 	defer c.Stop()
-	c.Start(dialClient(t, srv), 2, "")
+	c.Start(SSH{Client: dialClient(t, srv)}, 2, "")
 	waitFor(t, "fail", func() bool {
 		_, reason := c.View()
 		return reason == ReasonParse
 	})
-	c.Start(dialClient(t, srv), 2, "")
+	c.Start(SSH{Client: dialClient(t, srv)}, 2, "")
 	waitFor(t, "second try", func() bool { return starts.Load() == 2 })
 }
 
@@ -1324,7 +1324,7 @@ func TestCollectorExecRefused(t *testing.T) {
 	srv := server(t)
 	c := NewCollector()
 	defer c.Stop()
-	c.Start(dialClient(t, srv), 2, "")
+	c.Start(SSH{Client: dialClient(t, srv)}, 2, "")
 	waitFor(t, "refused", func() bool {
 		_, reason := c.View()
 		return reason == ReasonExec
@@ -1352,11 +1352,11 @@ func TestCollectorStopEndsRemote(t *testing.T) {
 	}
 	client := dialClient(t, srv)
 	c := NewCollector()
-	c.Start(client, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
 	waitFor(t, "started", func() bool { return running.Load() == 1 })
 	c.Stop()
 	waitFor(t, "remote exit", func() bool { return running.Load() == 0 })
-	c.Start(client, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
 	waitFor(t, "restart", func() bool { return starts.Load() == 2 })
 	c.Stop()
 	waitFor(t, "second remote exit", func() bool { return running.Load() == 0 })
@@ -1399,7 +1399,7 @@ func TestCollectorStopReturnsWhileCloseHangs(t *testing.T) {
 	defer bw.unblock()
 
 	c := NewCollector()
-	c.Start(client, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
 	select {
 	case <-entered:
 	case <-time.After(5 * time.Second):
@@ -1416,7 +1416,7 @@ func TestCollectorStopReturnsWhileCloseHangs(t *testing.T) {
 	case <-time.After(500 * time.Millisecond):
 		t.Fatal("Stop blocked while the server held the channel")
 	}
-	c.Start(client, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
 	time.Sleep(200 * time.Millisecond)
 	if starts.Load() != 1 || current.Load() > 1 {
 		t.Fatalf("second channel opened: starts %d current %d", starts.Load(), current.Load())
@@ -1449,7 +1449,7 @@ func TestCollectorDoesNotTakePoolRef(t *testing.T) {
 	defer release()
 	c := NewCollector()
 	defer c.Stop()
-	c.Start(client, 2, "")
+	c.Start(SSH{Client: client}, 2, "")
 	time.Sleep(50 * time.Millisecond)
 	if p.Shared(cfg.Key) != 1 {
 		t.Fatalf("collector took a pool ref: %d", p.Shared(cfg.Key))

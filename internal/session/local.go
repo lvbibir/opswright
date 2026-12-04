@@ -3,6 +3,7 @@ package session
 import (
 	"context"
 	"strings"
+	"time"
 )
 
 // localPTY is a shell running on this computer in a pseudo-terminal: what
@@ -57,11 +58,16 @@ func (s *Session) connectLocal() error {
 }
 
 // serveLocal waits for the local shell to end, which is never a lost
-// connection: it is not reconnected by itself.
+// connection: it is not reconnected by itself. A shell with a command to
+// be given (Options.Start, the shell in a container) is typed it once, as
+// an SSH shell is (enterLocalShell).
 func (s *Session) serveLocal(ctx context.Context, p localPTY) error {
 	s.mu.Lock()
 	out := s.streamOut
 	s.mu.Unlock()
+	if s.opts.Start != nil {
+		go s.enterLocalShell(ctx, time.Now())
+	}
 	waited := make(chan struct{})
 	go func() {
 		p.Wait()
@@ -79,4 +85,26 @@ func (s *Session) serveLocal(ctx context.Context, p localPTY) error {
 	s.stream, s.streamOut, s.stdin = nil, nil, nil
 	s.mu.Unlock()
 	return nil
+}
+
+// enterLocalShell types what a starting local shell is given
+// (Options.Start) once it has printed and gone quiet for dirQuiet, or
+// dirWait has passed: typed before the prompt, the terminal would echo it
+// twice. A local session starts once and is not reconnected, so this is the
+// only time a command is typed.
+func (s *Session) enterLocalShell(ctx context.Context, start time.Time) {
+	for {
+		time.Sleep(dirQuiet / 5)
+		if s.Status().State != Connected {
+			return
+		}
+		now := time.Now()
+		at := s.outAt.Load()
+		if (at != 0 && now.Sub(time.Unix(0, at)) >= dirQuiet) || now.Sub(start) >= dirWait {
+			break
+		}
+	}
+	if cmd := s.opts.Start(ctx, nil); cmd != "" {
+		_ = s.Send([]byte(cmd + "\r"))
+	}
 }

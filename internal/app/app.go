@@ -1149,10 +1149,19 @@ func (a *App) makeConn(hostID string, kind layout.Kind, link int) (*conn, error)
 	}
 	if kind == layout.Terminal {
 		opts.Dir = h.TerminalDir
-		if !opts.Local && !isStream(h) {
+		switch {
+		case opts.Local:
+			// A local shell is given one command only: the shell in a
+			// container a Docker pane opens (dockerShell). It has no host's
+			// startup commands and no folder of its own to go back to.
+			c.start = &shellStart{}
+		case isStream(h):
+		default:
 			c.start = &shellStart{dir: h.TerminalDir, startup: h.Startup}
-			opts.Start = a.shellStartCmd(c)
 			opts.Elevate = a.elevateOptions(h)
+		}
+		if c.start != nil {
+			opts.Start = a.shellStartCmd(c)
 		}
 	}
 	c.s = session.New(cfg, opts, 80, 24)

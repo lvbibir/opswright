@@ -69,6 +69,14 @@ func TestWindowsShells(t *testing.T) {
 	if !slices.Equal(wsl.Env, []string{"WSLENV=USERPROFILE/p:COLORTERM:TERM_PROGRAM"}) {
 		t.Fatalf("WSL env %q", wsl.Env)
 	}
+	// Only a WSL distribution runs the monitor's, the usage panel's and
+	// Docker's sh scripts; the Windows shells have no /proc and no sh.
+	for _, sh := range got {
+		want := strings.HasPrefix(sh.ID, "wsl:")
+		if sh.Unix != want {
+			t.Errorf("%s: Unix %v, want %v", sh.ID, sh.Unix, want)
+		}
+	}
 
 	// Git found from git.exe on the PATH, PowerShell 7 from the PATH too.
 	files = []string{`E:\tools\pwsh\pwsh.exe`, `E:\Git\cmd\git.exe`, `E:\Git\bin\bash.exe`, `C:\Windows\System32\cmd.exe`}

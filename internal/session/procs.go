@@ -8,8 +8,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // ErrNoProcs is a server whose processes cannot be read: not Linux (no
@@ -34,9 +32,6 @@ for d in /proc/[0-9]*; do
   { while read -r k v; do case $k in read_bytes:) r=$v;; write_bytes:) w=$v;; esac; done < "$d/io"; } 2>/dev/null
   echo "P $u $r $w $s"
 done`
-
-// ProcsCommand is the remote command reading the processes once.
-func ProcsCommand() string { return "sh -c " + shellQuote(procsScript) }
 
 // ProcRaw is one process as one reading of /proc saw it.
 type ProcRaw struct {
@@ -145,12 +140,11 @@ func parseProc(rest string) (ProcRaw, bool) {
 	return p, true
 }
 
-// ReadProcs reads the processes of the server over client once.
-func ReadProcs(ctx context.Context, client *ssh.Client) (ProcSample, error) {
+// ReadProcs reads the processes of a target once.
+func ReadProcs(ctx context.Context, r Runner) (ProcSample, error) {
 	var out bytes.Buffer
-	if err := Exec(ctx, client, ProcsCommand(), &out, nil); err != nil {
-		var exit *ssh.ExitError
-		if errors.As(err, &exit) {
+	if err := r.Run(ctx, procsScript, nil, &out, nil); err != nil {
+		if ExitStatus(err) >= 0 {
 			return ProcSample{}, ErrNoProcs
 		}
 		return ProcSample{}, err

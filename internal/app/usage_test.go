@@ -3,12 +3,16 @@ package app
 import (
 	"fmt"
 	"io"
+	"os"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/layout"
+	"github.com/lvbibir/opswright/internal/session"
+	"github.com/lvbibir/opswright/locales"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -101,4 +105,114 @@ func TestUsagePanelNotLinux(t *testing.T) {
 	if n := runs.Load(); n != 1 {
 		t.Fatalf("read %d times", n)
 	}
+}
+
+// TestUsagePanelLocalShell: a local shell that runs in a Unix environment
+// is read on this computer itself: the pane's source is the pane, there is
+// no server behind it, and the processes are this computer's. Windows has
+// no such shell but a WSL distribution, whose argv and gate the session
+// package tests, and which is verified on Windows itself.
+func TestUsagePanelLocalShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this computer's own shell is a Unix shell only off Windows")
+	}
+	withShells(t, session.Shell{ID: "/bin/sh", Name: "sh", Path: "/bin/sh", Unix: true})
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 900)
+	id, err := a.OpenLocalTerminal()
+	cn := shellPane(t, a, id, err)
+	waitFor(t, tt, "connected", func() bool { return cn.s.Status().State == session.Connected })
+
+	src, r := a.toolSource(cn)
+	if src != cn || r == nil {
+		t.Fatalf("source %v, runner %v", src, r)
+	}
+	if note := a.usageNote(locales.In("en"), cn, src, r); note != "" {
+		t.Fatalf("the usage panel is refused: %q", note)
+	}
+	a.ShowTool(layout.Usage)
+	tt.Frame()
+	waitFor(t, tt, "this computer's processes", func() bool {
+		if a.usage == nil {
+			return false
+		}
+		for _, p := range a.usage.procs {
+			if p.PID == os.Getpid() {
+				return true
+			}
+		}
+		return false
+	})
+}
+
+// TestUsageNoteLocalShellWithoutUnix: a local shell with no Unix
+// environment (a Windows shell) runs none of the panels' scripts, and the
+// pane says so rather than reading nothing. It needs no shell to run: the
+// note comes before anything is asked of it.
+func TestUsageNoteLocalShellWithoutUnix(t *testing.T) {
+	withShells(t, session.Shell{ID: "pwsh", Name: "PowerShell", Path: "/bin/sh"})
+	a, tt := newTestApp(t)
+	id, err := a.OpenLocalTerminal()
+	cn := shellPane(t, a, id, err)
+
+	src, r := a.toolSource(cn)
+	if src != nil || r != nil {
+		t.Fatalf("source %v, runner %v", src, r)
+	}
+	if note := a.usageNote(locales.In("en"), cn, src, r); note != locales.In("en").MonitorLocal() {
+		t.Fatalf("note %q", note)
+	}
+	a.ShowTool(layout.Usage)
+	tt.Frame()
+	if !tt.HasText(locales.In("en").MonitorLocal()) {
+		t.Fatalf("the pane did not say why: %q", tt.Texts())
+	}
+}
+
+// TestUsagePanelLocalShellAIPane: an assistant pane on a local shell has no
+// session of its own, so the panels read the terminal beside it rather than
+// taking the pane for a shell: the runner needs no session, but the panel's
+// bookkeeping does.
+func TestUsagePanelLocalShellAIPane(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this computer's own shell is a Unix shell only off Windows")
+	}
+	withShells(t, session.Shell{ID: "/bin/sh", Name: "sh", Path: "/bin/sh", Unix: true})
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 900)
+	id, err := a.OpenLocalTerminal()
+	term := shellPane(t, a, id, err)
+	waitFor(t, tt, "connected", func() bool { return term.s.Status().State == session.Connected })
+
+	a.ToggleAI()
+	tt.Frame()
+	var ai *conn
+	for _, c := range a.conns {
+		if c.kind == layout.AI {
+			ai = c
+		}
+	}
+	if ai == nil || ai.s != nil {
+		t.Fatalf("assistant pane %+v", ai)
+	}
+	if tab, p := a.ws.Locate(ai.id); tab != nil && p != nil {
+		tab.Focus = p.ID
+	}
+	tt.Frame()
+	if a.focused() != ai {
+		t.Fatalf("focused %v, want the assistant", a.focused())
+	}
+
+	src, r := a.toolSource(ai)
+	if src != term || r == nil {
+		t.Fatalf("source %v, runner %v", src, r)
+	}
+	if note := a.usageNote(locales.In("en"), ai, src, r); note != "" {
+		t.Fatalf("the usage panel is refused: %q", note)
+	}
+	a.ShowTool(layout.Usage)
+	tt.Frame()
+	waitFor(t, tt, "this computer's processes", func() bool {
+		return a.usage != nil && len(a.usage.procs) > 0
+	})
 }

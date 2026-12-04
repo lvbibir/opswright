@@ -41,6 +41,8 @@ type shellStart struct {
 }
 
 // shellStartCmd is what c's shell is asked to run as it starts, on client.
+// A local shell is asked with a nil client, and its one start never asks
+// for a folder to go back to.
 func (a *App) shellStartCmd(c *conn) func(context.Context, *ssh.Client) string {
 	st := c.start
 	return func(ctx context.Context, client *ssh.Client) string {

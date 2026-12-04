@@ -8588,21 +8588,21 @@ func (msgs Messages) LocalTerminal() string {
 	return Catalog.Format(msgs.locale, "localTerminal", nil)
 }
 
-// LocalTerminalNote says "A shell on this computer. Files, AI, forwards and metrics need a server."
+// LocalTerminalNote says "A shell on this computer. Files and forwards need a server."
 // in the language the app shows.
 func LocalTerminalNote() string { return In(i18n.Locale()).LocalTerminalNote() }
 
-// LocalTerminalNote says "A shell on this computer. Files, AI, forwards and metrics need a server."
+// LocalTerminalNote says "A shell on this computer. Files and forwards need a server."
 // in the language of msgs.
 func (msgs Messages) LocalTerminalNote() string {
 	return Catalog.Format(msgs.locale, "localTerminalNote", nil)
 }
 
-// MonitorLocal says "Metrics are for servers. This pane is a shell on this computer."
+// MonitorLocal says "This shell cannot run the monitor's commands. They need a server, a WSL distribution, or this computer's Unix shell."
 // in the language the app shows.
 func MonitorLocal() string { return In(i18n.Locale()).MonitorLocal() }
 
-// MonitorLocal says "Metrics are for servers. This pane is a shell on this computer."
+// MonitorLocal says "This shell cannot run the monitor's commands. They need a server, a WSL distribution, or this computer's Unix shell."
 // in the language of msgs.
 func (msgs Messages) MonitorLocal() string {
 	return Catalog.Format(msgs.locale, "monitorLocal", nil)

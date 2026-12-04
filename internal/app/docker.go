@@ -40,7 +40,10 @@ type dockerState struct {
 	read                bool
 	err                 error
 	// view is the segment shown: 0 the containers, 1 the images.
-	view       int
+	view int
+	// host is the host the panel reads, kept for opening a shell in a
+	// container on it (dockerShell).
+	host       string
 	ctrSel     int
 	imgSel     int
 	ctrList    ui.ListState
@@ -85,13 +88,13 @@ func dockerErrText(m locales.Messages, err error) string {
 	return m.DockerFailed(err.Error())
 }
 
-// readDocker lists tc's containers and images when it is time.
-func (a *App) readDocker(c *ui.Context, tc *conn, now bool) {
+// readDocker lists src's containers and images when it is time.
+func (a *App) readDocker(c *ui.Context, src *conn, r session.Runner, now bool) {
 	d := a.docker
-	connects := tc.s.Status().Connects
-	if d.conn != tc.id || d.connects != connects {
+	connects := src.s.Status().Connects
+	if d.conn != src.id || d.connects != connects {
 		d.gen++
-		d.conn, d.connects, d.running, d.at = tc.id, connects, false, time.Time{}
+		d.conn, d.connects, d.running, d.at = src.id, connects, false, time.Time{}
 		d.info, d.read, d.err, d.busy = session.DockerInfo{}, false, nil, ""
 		d.ctrSel, d.imgSel = -1, -1
 		d.detailOpen, d.detailRunning = false, false
@@ -107,15 +110,11 @@ func (a *App) readDocker(c *ui.Context, tc *conn, now bool) {
 	if !now && errors.Is(d.err, session.ErrNoDocker) {
 		return // no use asking again; the refresh button does
 	}
-	client := tc.s.Client()
-	if client == nil {
-		return
-	}
 	d.running, d.at = true, c.Now()
 	gen := d.gen
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
-		info, err := session.DockerList(ctx, client)
+		info, err := session.DockerList(ctx, r)
 		cancel()
 		a.post(func() {
 			if d.gen != gen {
@@ -129,18 +128,18 @@ func (a *App) readDocker(c *ui.Context, tc *conn, now bool) {
 	}()
 }
 
-// dockerDo does action to ref on tc's server, then reads the lists again.
-func (a *App) dockerDo(tc *conn, action session.DockerAction, ref string) {
+// dockerDo does action to ref on the target r reads, then reads the lists
+// again.
+func (a *App) dockerDo(r session.Runner, action session.DockerAction, ref string) {
 	d := a.docker
-	client := tc.s.Client()
-	if client == nil || d.busy != "" {
+	if d.busy != "" {
 		return
 	}
 	d.busy = ref
 	gen := d.gen
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
-		err := session.DockerDo(ctx, client, action, ref)
+		err := session.DockerDo(ctx, r, action, ref)
 		cancel()
 		a.post(func() {
 			if d.gen != gen {
@@ -157,17 +156,13 @@ func (a *App) dockerDo(tc *conn, action session.DockerAction, ref string) {
 }
 
 // dockerLogs reads the logs of the container ref into the logs sheet.
-func (a *App) dockerLogs(tc *conn, ref, name string) {
+func (a *App) dockerLogs(r session.Runner, ref, name string) {
 	d := a.docker
-	client := tc.s.Client()
-	if client == nil {
-		return
-	}
 	d.logsOpen, d.logsRef, d.logsName, d.logsBusy, d.logsErr = true, ref, name, true, ""
 	gen := d.gen
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
-		out, err := session.DockerLogs(ctx, client, ref, dockerLogLines)
+		out, err := session.DockerLogs(ctx, r, ref, dockerLogLines)
 		cancel()
 		a.post(func() {
 			if d.gen != gen || d.logsRef != ref {
@@ -181,10 +176,10 @@ func (a *App) dockerLogs(tc *conn, ref, name string) {
 	}()
 }
 
-// dockerShell opens a terminal on the host of tc in a new tab, which runs
-// a shell in the container ref once it is connected: bash where the
-// image has it, else sh.
-func (a *App) dockerShell(tc *conn, ref string) {
+// dockerShell opens a terminal on the host in a new tab, which runs a
+// shell in the container ref once it is connected: bash where the image
+// has it, else sh.
+func (a *App) dockerShell(hostID, ref string) {
 	if !session.DockerRefOK(ref) {
 		return
 	}
@@ -193,7 +188,7 @@ func (a *App) dockerShell(tc *conn, ref string) {
 		docker = "sudo docker"
 	}
 	// The container's shell is typed once.
-	a.openTerminal(tc.host.ID, func(cn *conn) {
+	a.openTerminal(hostID, func(cn *conn) {
 		cn.container = true
 		if cn.start != nil {
 			cn.start.once = docker + " exec -it " + ref + ` sh -c "command -v bash >/dev/null && exec bash || exec sh"`
@@ -208,12 +203,13 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	}
 	d := a.docker
 	cn := a.focused()
-	tc := a.sshConn(cn)
-	if note := a.usageNote(m, cn, tc); note != "" {
+	src, r := a.toolSource(cn)
+	if note := a.usageNote(m, cn, src, r); note != "" {
 		panelNote(c, tok, note)
 		return
 	}
-	a.readDocker(c, tc, false)
+	d.host = src.host.ID
+	a.readDocker(c, src, r, false)
 	ui.Row(c.Key("dockertools")).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
 		formSegmented(c.Key("dockerview"), &d.view, false, m.DockerContainers(strconv.Itoa(len(d.info.Containers))), m.DockerImages(strconv.Itoa(len(d.info.Images)))).
 			Label(m.DockerManager()).Grow(1)
@@ -222,7 +218,7 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		}
 		if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running}).Clicked(c, "dockerrefresh") {
 			d.err = nil
-			a.readDocker(c, tc, true)
+			a.readDocker(c, src, r, true)
 		}
 	})
 	switch {
@@ -243,14 +239,14 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		return
 	}
 	if d.view == 0 {
-		a.containersView(c, m, tok, tc)
+		a.containersView(c, m, tok, r)
 	} else {
-		a.imagesView(c, m, tok, tc)
+		a.imagesView(c, m, tok, r)
 	}
-	a.dockerImageView(c, m, tok, tc)
-	a.dockerDetailView(c, m, tok, tc)
-	a.dockerConfirm(c, m, tc)
-	a.dockerLogsView(c, m, tok, tc)
+	a.dockerImageView(c, m, tok, r)
+	a.dockerDetailView(c, m, tok, r)
+	a.dockerConfirm(c, m, r)
+	a.dockerLogsView(c, m, tok, r)
 }
 
 // stateTint is the color of a container's state.
@@ -266,7 +262,7 @@ func stateTint(tok theme.Tokens, state string) ui.Color {
 	return tok.TextMuted
 }
 
-func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
+func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	d := a.docker
 	cs := d.info.Containers
 	if len(cs) == 0 {
@@ -295,7 +291,7 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 				ui.Text(c, ct.Status).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			}
 		})
-		a.contextMenu(cell, func() []menuEntry { return a.containerEntries(m, tc, ct.ID) })
+		a.contextMenu(cell, func() []menuEntry { return a.containerEntries(m, r, ct.ID) })
 	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
 	if (tbl.Changed() || tbl.Submitted()) && d.ctrSel >= 0 && d.ctrSel < len(cs) {
 		a.openContainer(cs[d.ctrSel])
@@ -307,33 +303,33 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 
 // containerActions are the buttons doing to the container ct what its
 // menu does.
-func (a *App) containerActions(c *ui.Context, m locales.Messages, tc *conn, ct session.Container) {
+func (a *App) containerActions(c *ui.Context, m locales.Messages, r session.Runner, ct session.Container) {
 	d := a.docker
 	ui.Row(c.Key("ctracts")).Gap(2).AlignItems(ui.Center).FillWidth().Children(func() {
 		busy := d.busy != ""
 		if ct.Running() {
 			if (IconButton{Icon: icons.Halt, Label: m.DockerStop(), Disabled: busy}).Clicked(c, "stop") {
-				a.dockerDo(tc, session.DockerStop, ct.ID)
+				a.dockerDo(r, session.DockerStop, ct.ID)
 			}
 		} else if (IconButton{Icon: icons.Resume, Label: m.DockerStart(), Disabled: busy}).Clicked(c, "start") {
-			a.dockerDo(tc, session.DockerStart, ct.ID)
+			a.dockerDo(r, session.DockerStart, ct.ID)
 		}
 		if (IconButton{Icon: icons.Reconnect, Label: m.DockerRestart(), Disabled: busy}).Clicked(c, "restart") {
-			a.dockerDo(tc, session.DockerRestart, ct.ID)
+			a.dockerDo(r, session.DockerRestart, ct.ID)
 		}
 		if ct.State == "paused" {
 			if (IconButton{Icon: icons.Resume, Label: m.DockerUnpause(), Disabled: busy, Active: true}).Clicked(c, "unpause") {
-				a.dockerDo(tc, session.DockerUnpause, ct.ID)
+				a.dockerDo(r, session.DockerUnpause, ct.ID)
 			}
 		} else if (IconButton{Icon: icons.Pause, Label: m.DockerPause(), Disabled: busy || ct.State != "running"}).Clicked(c, "pause") {
-			a.dockerDo(tc, session.DockerPause, ct.ID)
+			a.dockerDo(r, session.DockerPause, ct.ID)
 		}
 		if (IconButton{Icon: icons.Logs, Label: m.DockerLogs()}).Clicked(c, "logs") {
-			a.dockerLogs(tc, ct.ID, ct.Name)
+			a.dockerLogs(r, ct.ID, ct.Name)
 		}
 		if (IconButton{Icon: icons.Terminal, Label: m.DockerShell(), Disabled: ct.State != "running"}).Clicked(c, "shell") {
 			d.detailOpen = false
-			a.dockerShell(tc, ct.ID)
+			a.dockerShell(a.docker.host, ct.ID)
 		}
 		ui.Spacer(c)
 		if busy {
@@ -347,7 +343,7 @@ func (a *App) containerActions(c *ui.Context, m locales.Messages, tc *conn, ct s
 
 // containerEntries are the menu of the container id: what the buttons
 // of its details do. None once it is gone.
-func (a *App) containerEntries(m locales.Messages, tc *conn, id string) []menuEntry {
+func (a *App) containerEntries(m locales.Messages, r session.Runner, id string) []menuEntry {
 	d := a.docker
 	i := slices.IndexFunc(d.info.Containers, func(ct session.Container) bool { return ct.ID == id })
 	if i < 0 {
@@ -355,7 +351,7 @@ func (a *App) containerEntries(m locales.Messages, tc *conn, id string) []menuEn
 	}
 	ct := d.info.Containers[i]
 	busy := d.busy != ""
-	do := func(action session.DockerAction) func() { return func() { a.dockerDo(tc, action, ct.ID) } }
+	do := func(action session.DockerAction) func() { return func() { a.dockerDo(r, action, ct.ID) } }
 	es := []menuEntry{{Icon: icons.Info, Label: m.DockerDetails(), Do: func() {
 		d.imgOpen = false
 		a.openContainer(ct)
@@ -372,10 +368,10 @@ func (a *App) containerEntries(m locales.Messages, tc *conn, id string) []menuEn
 		es = append(es, menuEntry{Icon: icons.Pause, Label: m.DockerPause(), Disabled: busy || ct.State != "running", Do: do(session.DockerPause)})
 	}
 	return append(es, menuSep,
-		menuEntry{Icon: icons.Logs, Label: m.DockerLogs(), Do: func() { a.dockerLogs(tc, ct.ID, ct.Name) }},
+		menuEntry{Icon: icons.Logs, Label: m.DockerLogs(), Do: func() { a.dockerLogs(r, ct.ID, ct.Name) }},
 		menuEntry{Icon: icons.Terminal, Label: m.DockerShell(), Disabled: ct.State != "running", Do: func() {
 			d.detailOpen, d.imgOpen = false, false
-			a.dockerShell(tc, ct.ID)
+			a.dockerShell(d.host, ct.ID)
 		}},
 		menuSep,
 		menuEntry{Icon: icons.Delete, Label: m.DockerRemove(), Danger: true, Disabled: busy, Do: func() {
@@ -385,14 +381,14 @@ func (a *App) containerEntries(m locales.Messages, tc *conn, id string) []menuEn
 }
 
 // imageEntries are the menu of the image id. None once it is gone.
-func (a *App) imageEntries(m locales.Messages, tc *conn, id string) []menuEntry {
+func (a *App) imageEntries(m locales.Messages, r session.Runner, id string) []menuEntry {
 	d := a.docker
 	i := slices.IndexFunc(d.info.Images, func(im session.Image) bool { return im.ID == id })
 	if i < 0 {
 		return nil
 	}
 	return []menuEntry{
-		{Icon: icons.Info, Label: m.DockerDetails(), Do: func() { a.openImage(tc, id) }},
+		{Icon: icons.Info, Label: m.DockerDetails(), Do: func() { a.openImage(r, id) }},
 		menuSep,
 		{Icon: icons.Delete, Label: m.DockerRemoveImage(), Danger: true, Disabled: d.busy != "", Do: func() {
 			d.confirm, d.confirmRef, d.confirmImg = true, id, true
@@ -400,7 +396,7 @@ func (a *App) imageEntries(m locales.Messages, tc *conn, id string) []menuEntry 
 	}
 }
 
-func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
+func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	d := a.docker
 	is := d.info.Images
 	if len(is) == 0 {
@@ -429,10 +425,10 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc
 				ui.Text(c, im.Created).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			}
 		})
-		a.contextMenu(cell, func() []menuEntry { return a.imageEntries(m, tc, im.ID) })
+		a.contextMenu(cell, func() []menuEntry { return a.imageEntries(m, r, im.ID) })
 	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
 	if (tbl.Changed() || tbl.Submitted()) && d.imgSel >= 0 && d.imgSel < len(is) {
-		a.openImage(tc, is[d.imgSel].ID)
+		a.openImage(r, is[d.imgSel].ID)
 	}
 	if d.imgSel < 0 {
 		panelNote(c, tok, m.DockerPickImage())
@@ -440,7 +436,7 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc
 }
 
 // dockerConfirm asks before a container or an image is removed.
-func (a *App) dockerConfirm(c *ui.Context, m locales.Messages, tc *conn) {
+func (a *App) dockerConfirm(c *ui.Context, m locales.Messages, r session.Runner) {
 	d := a.docker
 	if !d.confirm {
 		return
@@ -450,7 +446,7 @@ func (a *App) dockerConfirm(c *ui.Context, m locales.Messages, tc *conn) {
 		title, msg, action = m.DockerRemoveImage(), m.DockerRemoveImageConfirm(a.dockerName(d.confirmRef)), session.DockerRemoveImage
 	}
 	if ui.AlertDialog(c, &d.confirm, title, msg, m.Cancel(), m.Delete()) == 1 {
-		a.dockerDo(tc, action, d.confirmRef)
+		a.dockerDo(r, action, d.confirmRef)
 	}
 }
 
@@ -480,7 +476,7 @@ func shortID(id string) string {
 }
 
 // dockerLogsView is the sheet of a container's last lines of output.
-func (a *App) dockerLogsView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
+func (a *App) dockerLogsView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	d := a.docker
 	if !d.logsOpen {
 		return
@@ -497,7 +493,7 @@ func (a *App) dockerLogsView(c *ui.Context, m locales.Messages, tok theme.Tokens
 					ui.Spinner(c)
 				}
 				if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.logsBusy}).Clicked(c, "logsrefresh") {
-					a.dockerLogs(tc, d.logsRef, d.logsName)
+					a.dockerLogs(r, d.logsRef, d.logsName)
 				}
 			})
 			ui.Scroll(c.Key("logs")).Height(420).FillWidth().Radius(theme.RadiusControl).Background(tok.Fill).Children(func() {

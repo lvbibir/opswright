@@ -64,32 +64,66 @@ func (a *App) sshConn(cn *conn) *conn {
 	return nil
 }
 
-// usageNote says why the panel cannot read the server, "" when it can:
-// tc is the session it would read.
-func (a *App) usageNote(m locales.Messages, cn, tc *conn) string {
-	switch {
-	case cn == nil:
+// toolSource is the pane and the runner the monitor, the usage panel and
+// Docker read through: a local shell that runs in a Unix environment is
+// read on this computer, the terminal of the tab that runs it its source,
+// else the terminal of the focused pane's tab that holds the connection to
+// its server is, over SSH. A nil runner says the pane's host can run none
+// of their commands; a nil pane (with a runner) that the tab has no
+// terminal to read them for.
+func (a *App) toolSource(cn *conn) (*conn, session.Runner) {
+	if cn == nil {
+		return nil, nil
+	}
+	h := a.liveHost(cn.host)
+	if isLocal(h.ID) {
+		r, ok := session.LocalScript(a.shell(h.ID))
+		if !ok {
+			return nil, nil
+		}
+		// An assistant pane on it has no session of its own: the
+		// terminal beside it is the one the panels work on.
+		return a.monitorConn(cn), r
+	}
+	if isStream(h) {
+		return nil, nil
+	}
+	tc := a.sshConn(cn)
+	if tc == nil || tc.s.Status().State != session.Connected {
+		return tc, nil
+	}
+	return tc, session.SSH{Client: tc.s.Client()}
+}
+
+// usageNote says why the panels cannot read the pane's host, "" when they
+// can: src and r are what toolSource found for it, and a note means there
+// is nothing for the panel to read.
+func (a *App) usageNote(m locales.Messages, cn, src *conn, r session.Runner) string {
+	if cn == nil {
 		return m.InspectorEmpty()
-	case isLocal(cn.host.ID):
+	}
+	h := a.liveHost(cn.host)
+	switch {
+	case isLocal(h.ID) && r == nil:
 		return m.MonitorLocal()
-	case !cn.host.SSH():
+	case isStream(h):
 		return m.MonitorStream()
-	case tc == nil:
+	case src == nil:
 		return m.MonitorNoTerminal()
-	case tc.s.Status().State != session.Connected:
+	case src.s.Status().State != session.Connected:
 		return m.MonitorNotConnected()
 	}
 	return ""
 }
 
-// readUsage reads the processes of tc's server when it is time, and asks
+// readUsage reads the processes of src's target when it is time, and asks
 // for the frame of the next reading.
-func (a *App) readUsage(c *ui.Context, tc *conn) {
+func (a *App) readUsage(c *ui.Context, src *conn, r session.Runner) {
 	u := a.usage
-	connects := tc.s.Status().Connects
-	if u.conn != tc.id || u.connects != connects {
+	connects := src.s.Status().Connects
+	if u.conn != src.id || u.connects != connects {
 		u.gen++
-		u.conn, u.connects, u.running, u.at = tc.id, connects, false, time.Time{}
+		u.conn, u.connects, u.running, u.at = src.id, connects, false, time.Time{}
 		u.prev, u.procs, u.read, u.err = session.ProcSample{}, nil, false, nil
 	}
 	if u.running {
@@ -107,15 +141,11 @@ func (a *App) readUsage(c *ui.Context, tc *conn) {
 	if errors.Is(u.err, session.ErrNoProcs) {
 		return // not Linux: no use asking again
 	}
-	client := tc.s.Client()
-	if client == nil {
-		return
-	}
 	u.running, u.at = true, now
 	gen := u.gen
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		s, err := session.ReadProcs(ctx, client)
+		s, err := session.ReadProcs(ctx, r)
 		cancel()
 		a.post(func() {
 			if u.gen != gen {
@@ -175,12 +205,12 @@ func (a *App) usagePanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	}
 	u := a.usage
 	cn := a.focused()
-	tc := a.sshConn(cn)
-	if note := a.usageNote(m, cn, tc); note != "" {
+	src, r := a.toolSource(cn)
+	if note := a.usageNote(m, cn, src, r); note != "" {
 		panelNote(c, tok, note)
 		return
 	}
-	a.readUsage(c, tc)
+	a.readUsage(c, src, r)
 	switch {
 	case errors.Is(u.err, session.ErrNoProcs):
 		panelNote(c, tok, m.UsageLinuxOnly())

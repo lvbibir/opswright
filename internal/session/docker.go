@@ -10,8 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // ErrNoDocker is a server without the docker command; ErrDockerDenied one
@@ -130,21 +128,19 @@ func ParseDockerList(out []byte) (DockerInfo, error) {
 // runDocker runs script under sh, args its $1 …, its stdout returned and
 // its stderr in the error of a failure. The args are checked references
 // (DockerRefOK), which hold no quote.
-func runDocker(ctx context.Context, client *ssh.Client, script string, args ...string) ([]byte, error) {
+func runDocker(ctx context.Context, r Runner, script string, args ...string) ([]byte, error) {
 	var out, errb bytes.Buffer
-	cmd := "sh -c " + shellQuote(script) + " _"
-	for _, a := range args {
-		cmd += " " + shellQuote(a)
+	err := r.Run(ctx, script, args, &out, &errb)
+	code := ExitStatus(err)
+	switch code {
+	case 127:
+		return nil, ErrNoDocker
+	case 77:
+		return nil, ErrDockerDenied
 	}
-	err := Exec(ctx, client, cmd, &out, &errb)
-	var exit *ssh.ExitError
-	if errors.As(err, &exit) {
-		switch exit.ExitStatus() {
-		case 127:
-			return nil, ErrNoDocker
-		case 77:
-			return nil, ErrDockerDenied
-		}
+	// A command that ran and failed says why in its own words; one that
+	// never ran (no status) leaves the error for the caller to read.
+	if code >= 0 {
 		if msg := strings.TrimSpace(errb.String()); msg != "" {
 			return nil, errors.New(lastLine(msg))
 		}
@@ -159,9 +155,9 @@ func lastLine(s string) string {
 	return s
 }
 
-// DockerList reads the containers and the images of the server.
-func DockerList(ctx context.Context, client *ssh.Client) (DockerInfo, error) {
-	out, err := runDocker(ctx, client, dockerListScript)
+// DockerList reads the containers and the images of a target.
+func DockerList(ctx context.Context, r Runner) (DockerInfo, error) {
+	out, err := runDocker(ctx, r, dockerListScript)
 	if err != nil {
 		return DockerInfo{}, err
 	}
@@ -206,25 +202,25 @@ func DockerCommand(action DockerAction, ref string) string {
 }
 
 // DockerDo does action to the container or image ref.
-func DockerDo(ctx context.Context, client *ssh.Client, action DockerAction, ref string) error {
+func DockerDo(ctx context.Context, r Runner, action DockerAction, ref string) error {
 	script := DockerCommand(action, ref)
 	if script == "" {
 		return errors.New("session: bad docker reference")
 	}
-	_, err := runDocker(ctx, client, script, ref)
+	_, err := runDocker(ctx, r, script, ref)
 	return err
 }
 
 // DockerLogs is the last lines of a container's output, stdout and
 // stderr together.
-func DockerLogs(ctx context.Context, client *ssh.Client, ref string, lines int) (string, error) {
+func DockerLogs(ctx context.Context, r Runner, ref string, lines int) (string, error) {
 	if !DockerRefOK(ref) {
 		return "", errors.New("session: bad docker reference")
 	}
 	if lines <= 0 || lines > 5000 {
 		lines = 500
 	}
-	out, err := runDocker(ctx, client, dockerPrelude+`$D logs --tail `+strconv.Itoa(lines)+` "$1" 2>&1`, ref)
+	out, err := runDocker(ctx, r, dockerPrelude+`$D logs --tail `+strconv.Itoa(lines)+` "$1" 2>&1`, ref)
 	return string(out), err
 }
 
@@ -440,11 +436,11 @@ func parseTop(s string) Top {
 func isSpace(r rune) bool { return r == ' ' || r == '\t' }
 
 // DockerInspect reads the details of the container ref.
-func DockerInspect(ctx context.Context, client *ssh.Client, ref string) (ContainerDetail, error) {
+func DockerInspect(ctx context.Context, r Runner, ref string) (ContainerDetail, error) {
 	if !DockerRefOK(ref) {
 		return ContainerDetail{}, errors.New("session: bad docker reference")
 	}
-	out, err := runDocker(ctx, client, dockerDetailScript, ref)
+	out, err := runDocker(ctx, r, dockerDetailScript, ref)
 	if err != nil {
 		return ContainerDetail{}, err
 	}
@@ -546,11 +542,11 @@ func ParseDockerImage(out []byte) (ImageDetail, error) {
 }
 
 // DockerImageInspect reads the details of the image ref.
-func DockerImageInspect(ctx context.Context, client *ssh.Client, ref string) (ImageDetail, error) {
+func DockerImageInspect(ctx context.Context, r Runner, ref string) (ImageDetail, error) {
 	if !DockerRefOK(ref) {
 		return ImageDetail{}, errors.New("session: bad docker reference")
 	}
-	out, err := runDocker(ctx, client, dockerImageScript, ref)
+	out, err := runDocker(ctx, r, dockerImageScript, ref)
 	if err != nil {
 		return ImageDetail{}, err
 	}

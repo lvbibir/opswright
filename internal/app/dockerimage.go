@@ -19,27 +19,26 @@ import (
 // opens and again on Refresh.
 
 // openImage shows the details sheet of the image id and reads them.
-func (a *App) openImage(tc *conn, id string) {
+func (a *App) openImage(r session.Runner, id string) {
 	d := a.docker
 	if d.imgRef != id {
 		d.img, d.imgRead, d.imgErr = session.ImageDetail{}, false, nil
 	}
 	d.imgOpen, d.imgRef, d.imgRunning = true, id, false
-	a.readImage(tc)
+	a.readImage(r)
 }
 
 // readImage reads the details of the image shown.
-func (a *App) readImage(tc *conn) {
+func (a *App) readImage(r session.Runner) {
 	d := a.docker
-	client := tc.s.Client()
-	if client == nil || d.imgRunning {
+	if d.imgRunning {
 		return
 	}
 	d.imgRunning = true
 	gen, ref := d.gen, d.imgRef
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
-		det, err := session.DockerImageInspect(ctx, client, ref)
+		det, err := session.DockerImageInspect(ctx, r, ref)
 		cancel()
 		a.post(func() {
 			if d.gen != gen || d.imgRef != ref {
@@ -54,7 +53,7 @@ func (a *App) readImage(tc *conn) {
 }
 
 // dockerImageView is the details sheet of the image chosen.
-func (a *App) dockerImageView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
+func (a *App) dockerImageView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	d := a.docker
 	if !d.imgOpen {
 		return
@@ -80,7 +79,7 @@ func (a *App) dockerImageView(c *ui.Context, m locales.Messages, tok theme.Token
 				}
 				if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.imgRunning}).Clicked(c, "imgrefresh") {
 					d.imgErr = nil
-					a.readImage(tc)
+					a.readImage(r)
 				}
 				if d.busy != "" {
 					ui.Spinner(c)
@@ -106,7 +105,7 @@ func (a *App) dockerImageView(c *ui.Context, m locales.Messages, tok theme.Token
 					}
 					in := d.img.Inspect
 					a.imgOverview(c, m, tok, fam, im)
-					a.imgContainers(c, m, tok, tc)
+					a.imgContainers(c, m, tok, r)
 					a.ctrPairs(c, tok, fam, "env", icons.LocalShell, m.DockerEnv(), envPairs(in.Config.Env))
 					a.ctrPairs(c, tok, fam, "labels", icons.FileCode, m.DockerLabels(), labelPairs(in.Config.Labels))
 					a.imgHistory(c, m, tok, fam)
@@ -144,7 +143,7 @@ func (a *App) imgOverview(c *ui.Context, m locales.Messages, tok theme.Tokens, f
 
 // imgContainers are the containers made from the image; a right click on
 // one opens its menu.
-func (a *App) imgContainers(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
+func (a *App) imgContainers(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	cs := a.docker.img.Containers
 	a.panelCard(c, tok, "imgctrs", icons.Docker, tok.TintAt(2), m.DockerContainers(strconv.Itoa(len(cs))), "", func() {
 		if len(cs) == 0 {
@@ -158,7 +157,7 @@ func (a *App) imgContainers(c *ui.Context, m locales.Messages, tok theme.Tokens,
 				ui.Spacer(c)
 				ui.Text(c, ct.Status).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(0)
 			})
-			a.contextMenu(row, func() []menuEntry { return a.containerEntries(m, tc, ct.ID) })
+			a.contextMenu(row, func() []menuEntry { return a.containerEntries(m, r, ct.ID) })
 		}
 	})
 }

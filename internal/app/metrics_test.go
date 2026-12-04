@@ -4,6 +4,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -68,6 +69,11 @@ func (f *frameExec) run(ch ssh.Channel, _ string) int {
 	}
 }
 
+// startMetricSrv starts an SSH server whose exec runs exec. The panels'
+// scripts travel on stdin (session.Runner) with their arguments in the
+// command line, so a script command has its script read from the channel
+// first: exec is given the script, then the command line it was started
+// with, and a fixture that dispatches on a command's text keeps working.
 func startMetricSrv(t *testing.T, exec func(ssh.Channel, string) int) *sshtest.Server {
 	t.Helper()
 	srv, err := sshtest.Start("127.0.0.1:0", "demo", "secret")
@@ -75,7 +81,16 @@ func startMetricSrv(t *testing.T, exec func(ssh.Channel, string) int) *sshtest.S
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { srv.Close() })
-	srv.Exec = exec
+	srv.Exec = func(ch ssh.Channel, cmd string) int {
+		if !strings.HasPrefix(cmd, "sh -s") {
+			return exec(ch, cmd)
+		}
+		script, err := io.ReadAll(ch)
+		if err != nil {
+			return 1
+		}
+		return exec(ch, string(script)+"\n"+cmd)
+	}
 	return srv
 }
 
@@ -450,5 +465,77 @@ func TestLatencyText(t *testing.T) {
 				t.Fatalf("en %q", got)
 			}
 		})
+	}
+}
+
+// TestMetricsBarLocalShell: a local shell that runs in a Unix environment
+// shows a bar of this computer's readings, one collector for the shell
+// whatever pane reads it, and no bar of its own to hide in its menu: only
+// the global switch turns it off. Windows has no such shell but a WSL
+// distribution, whose argv and gate the session package tests.
+func TestMetricsBarLocalShell(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this computer's own shell is a Unix shell only off Windows")
+	}
+	withShells(t, session.Shell{ID: "wsl:Ubuntu", Name: "WSL · Ubuntu", Path: "/bin/sh", Unix: true})
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 900)
+	m := locales.In("en")
+	id, err := a.OpenLocalTerminal()
+	cn := shellPane(t, a, id, err)
+	waitFor(t, tt, "connected", func() bool { return cn.s.Status().State == session.Connected })
+
+	h := a.liveHost(cn.host)
+	if !a.metricsWanted(h) {
+		t.Fatal("a local Unix shell shows no bar")
+	}
+	a.syncMetrics()
+	col := a.metricsCollector(cn)
+	if col == nil {
+		t.Fatal("no collector for the local shell")
+	}
+	if key, r := a.metricsSource(cn); key != "local:wsl:Ubuntu" || r == nil {
+		t.Fatalf("key %q, runner %v", key, r)
+	}
+	waitFor(t, tt, "this computer's reading", func() bool {
+		rd, reason := col.View()
+		return reason == "" && rd.OS != "" && rd.CPUOK
+	})
+
+	if es := a.metricsMenu(m, cn); len(es) != 1 || es[0].Label != m.OpenSettings() {
+		t.Fatalf("the bar's menu for a local shell: %+v", es)
+	}
+
+	// The global switch is the only one that turns it off.
+	s := a.Settings()
+	s.MetricsEnabled = false
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if a.metricsWanted(h) {
+		t.Fatal("the global switch left a local shell's bar on")
+	}
+}
+
+// TestMetricsMenuSavedHost: a saved host's bar is hidden from its own
+// menu, and kept that way.
+func TestMetricsMenuSavedHost(t *testing.T) {
+	srv := startMetricSrv(t, (&frameExec{frames: linuxFrames(false)}).run)
+	a, tt := newTestApp(t)
+	h := addHost(t, a, srv, "box", "secret")
+	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
+	a.Connect(h.ID, openAt{})
+	waitFor(t, tt, "connected", func() bool { return a.focused().s.Status().State == session.Connected })
+	cn := a.focused()
+	m := locales.In("en")
+	if es := a.metricsMenu(m, cn); len(es) != 2 || es[0].Label != m.MetricsHide() {
+		t.Fatalf("the bar's menu: %+v", es)
+	}
+	a.hideMetrics(h.ID)
+	if a.metricsWanted(a.liveHost(cn.host)) {
+		t.Fatal("the host's bar was not hidden")
+	}
+	if got, _ := a.Store().Get(h.ID); got.Metrics != "off" {
+		t.Fatalf("saved %q", got.Metrics)
 	}
 }

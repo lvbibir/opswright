@@ -9,8 +9,6 @@ import (
 	"sync"
 	"time"
 	"unicode"
-
-	"golang.org/x/crypto/ssh"
 )
 
 // Reason codes for a collector that will not try again on this connection.
@@ -188,18 +186,15 @@ func MetricsMountOK(mount string) bool {
 	return true
 }
 
-// shellQuote is s as one sh word, a single quote in it included.
-func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
-
-// MetricsCommand starts sh reading the script from stdin, with the interval
-// and mount as arguments. Keeping the script out of exec requests avoids
-// Dropbear's command-string limit. Both arguments are re-checked here.
-func MetricsCommand(interval int, mount string) string {
+// metricsArgs is the collector's arguments: the interval, and the extra
+// mount when it is one the script may be given. An empty mount is left out
+// rather than passed as an empty argument.
+func metricsArgs(interval int, mount string) []string {
 	interval = MetricsInterval(interval)
-	if !MetricsMountOK(mount) {
-		mount = ""
+	if mount == "" || !MetricsMountOK(mount) {
+		return []string{strconv.Itoa(interval)}
 	}
-	return "sh -s -- " + strconv.Itoa(interval) + " " + shellQuote(mount)
+	return []string{strconv.Itoa(interval), mount}
 }
 
 // ParseFrame parses one frame body (without the <<<OPSWRIGHT / >>> markers).
@@ -742,15 +737,16 @@ func byteRate(cur, prev uint64, sec float64) float64 {
 	return float64(cur-prev) / sec
 }
 
-// Collector runs one metrics command on a client it does not own and does
-// not dial. One host's panes share one Collector. A failure sticks to
-// that client; a later Start with a different client (a reconnect) tries
-// once more.
+// Collector runs one metrics command on a target it does not own and does
+// not dial: an SSH connection, or a shell on this computer. One host's
+// panes share one Collector. A failure sticks to that target; a later
+// Start with a different one (a reconnect, or another shell) tries once
+// more.
 type Collector struct {
 	gate sync.Mutex
 	mu   sync.Mutex
 
-	client   *ssh.Client
+	runner   Runner
 	interval int
 	mount    string
 	running  bool
@@ -768,13 +764,13 @@ type Collector struct {
 // NewCollector returns a collector that is not running.
 func NewCollector() *Collector { return &Collector{} }
 
-// Start runs the metrics command on client. It does nothing when client
-// is nil, when this client already failed, or when the same command is
-// already running. A new client replaces the previous run. Start does not
-// wait: the new command waits, on its own goroutine, until the previous
-// one has left its channel, and a command cancelled before that opens nothing.
-func (c *Collector) Start(client *ssh.Client, interval int, mount string) {
-	if client == nil {
+// Start runs the metrics command on r. It does nothing when r is nil,
+// when this target already failed, or when the same command is already
+// running. A new target replaces the previous run. Start does not wait:
+// the new command waits, on its own goroutine, until the previous one has
+// left its channel, and a command cancelled before that opens nothing.
+func (c *Collector) Start(r Runner, interval int, mount string) {
+	if r == nil {
 		return
 	}
 	interval = MetricsInterval(interval)
@@ -785,7 +781,7 @@ func (c *Collector) Start(client *ssh.Client, interval int, mount string) {
 	defer c.gate.Unlock()
 
 	c.mu.Lock()
-	same := c.client == client
+	same := c.runner != nil && c.runner.Same(r)
 	if same && c.failed {
 		c.interval, c.mount = interval, mount
 		c.mu.Unlock()
@@ -802,7 +798,7 @@ func (c *Collector) Start(client *ssh.Client, interval int, mount string) {
 		c.havePrev = false
 		c.prev = Sample{}
 	}
-	c.client, c.interval, c.mount = client, interval, mount
+	c.runner, c.interval, c.mount = r, interval, mount
 	c.gen++
 	gen := c.gen
 	prev := c.done
@@ -813,7 +809,7 @@ func (c *Collector) Start(client *ssh.Client, interval int, mount string) {
 	done := make(chan struct{})
 	c.cancel, c.done, c.running = cancel, done, true
 	c.mu.Unlock()
-	go c.launch(ctx, cancel, client, interval, mount, gen, prev, done)
+	go c.launch(ctx, cancel, r, interval, mount, gen, prev, done)
 }
 
 // Stop cancels the command and returns without waiting for the channel.
@@ -851,7 +847,7 @@ func (c *Collector) Wait(ctx context.Context) error {
 }
 
 // View returns the latest reading. reason is a Reason constant when this
-// client has failed and is empty otherwise.
+// target has failed and is empty otherwise.
 func (c *Collector) View() (Reading, string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -919,7 +915,7 @@ func (w *frameWriter) Write(p []byte) (int, error) {
 
 // launch waits for the previous command to leave its channel, then runs
 // this one unless it was cancelled first.
-func (c *Collector) launch(ctx context.Context, cancel context.CancelFunc, client *ssh.Client, interval int, mount string, gen int, prev, done chan struct{}) {
+func (c *Collector) launch(ctx context.Context, cancel context.CancelFunc, r Runner, interval int, mount string, gen int, prev, done chan struct{}) {
 	defer func() {
 		c.mu.Lock()
 		if c.gen == gen {
@@ -942,9 +938,7 @@ func (c *Collector) launch(ctx context.Context, cancel context.CancelFunc, clien
 		return
 	}
 	fw := &frameWriter{c: c, cancel: cancel, gen: gen}
-	err := execStarted(ctx, client, MetricsCommand(interval, mount), execStreams{
-		stdin: strings.NewReader(metricsScript), stdout: fw,
-	}, nil)
+	err := r.Run(ctx, metricsScript, metricsArgs(interval, mount), fw, nil)
 	if c.failedNow() || ctx.Err() != nil {
 		return
 	}
@@ -955,15 +949,15 @@ func (c *Collector) launch(ctx context.Context, cancel context.CancelFunc, clien
 	c.fail(gen, execReason(err))
 }
 
+// execReason says why the metrics command ended. A shell that was not found
+// (127) never will be; any other status is the script's own output being
+// unreadable, and a target that failed without a status is one whose
+// channel was refused.
 func execReason(err error) string {
-	var exit *ssh.ExitError
-	if errors.As(err, &exit) {
-		if exit.ExitStatus() == 127 {
-			return ReasonShell
-		}
-		return ReasonParse
-	}
-	if err == nil {
+	switch code := ExitStatus(err); {
+	case code == 127:
+		return ReasonShell
+	case code >= 0 || err == nil:
 		return ReasonParse
 	}
 	return ReasonExec

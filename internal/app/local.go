@@ -13,9 +13,12 @@ import (
 
 // localID is the host of local terminal panes: this computer, never
 // saved. Its panes split, move and close as any others, but it has no
-// files, AI, forwards or metrics: there is no SSH connection under them.
-// A shell's panes are of localID followed by the shell's ID; localID
-// alone is the default shell.
+// files and no forwards: there is no SSH connection under them. A shell
+// that runs in a Unix environment (a WSL distribution, or this computer's
+// shell on Linux or macOS) is still read by the monitor, the usage panel
+// and Docker, on this computer itself (see usage.go's toolSource). A
+// shell's panes are of localID followed by the shell's ID; localID alone
+// is the default shell.
 const localID = "local:"
 
 func isLocal(id string) bool { return strings.HasPrefix(id, localID) }

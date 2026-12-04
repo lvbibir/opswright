@@ -16,6 +16,11 @@ type Shell struct {
 	Args []string
 	// Env are entries set over the app's environment.
 	Env []string
+	// Unix reports the shell runs in a Unix environment, where the
+	// monitor's, the usage panel's and Docker's sh scripts work: a WSL
+	// distribution, or this computer's own shell on Linux or macOS. A pane
+	// on a shell without one says so instead (LocalScript).
+	Unix bool
 }
 
 // Shells are the shells of this computer, the default first; there is
@@ -98,7 +103,7 @@ func windowsShells(p winProbe) []Shell {
 			if d == "" || strings.HasPrefix(strings.ToLower(d), "docker-desktop") {
 				continue
 			}
-			out = append(out, Shell{ID: "wsl:" + d, Name: "WSL · " + d, Path: wsl, Args: []string{"-d", d, "--cd", "~"}, Env: env})
+			out = append(out, Shell{ID: "wsl:" + d, Name: "WSL · " + d, Path: wsl, Args: []string{"-d", d, "--cd", "~"}, Env: env, Unix: true})
 		}
 	}
 	return out

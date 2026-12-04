@@ -80,9 +80,11 @@ type Options struct {
 	// typed once the shell has gone quiet (enterShell). "~" or "~/…" is
 	// under the home folder.
 	Dir string
-	// Start, when set, is asked each time an SSH shell starts for a
-	// command to type after the cd to Dir; "" types none. It may take
-	// its time, and run commands on client.
+	// Start, when set, is asked each time a shell starts for a command to
+	// type once the shell is at its prompt: an SSH shell after the cd to
+	// Dir, a local shell (Local) on its one start. "" types none. It may
+	// take its time, and run commands on client, which is nil for a local
+	// shell.
 	Start func(ctx context.Context, client *ssh.Client) string
 	// Elevate, when set, is typed before the cd to Dir, and its password
 	// is answered: the shell and its startup commands run as root. A

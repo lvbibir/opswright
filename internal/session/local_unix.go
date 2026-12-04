@@ -24,7 +24,7 @@ func localShells() []Shell {
 	if !filepath.IsAbs(sh) {
 		sh = "/bin/sh"
 	}
-	return []Shell{{ID: sh, Name: filepath.Base(sh), Path: sh, Args: []string{"-l"}}}
+	return []Shell{{ID: sh, Name: filepath.Base(sh), Path: sh, Args: []string{"-l"}, Unix: true}}
 }
 
 // startLocal starts sh in the user's home, as a terminal app does.

@@ -29,7 +29,7 @@ func (a *App) openContainer(ct session.Container) {
 }
 
 // readDetail reads the details of the container shown when it is time.
-func (a *App) readDetail(c *ui.Context, tc *conn, now bool) {
+func (a *App) readDetail(c *ui.Context, r session.Runner, now bool) {
 	d := a.docker
 	if d.detailRunning {
 		return
@@ -38,15 +38,11 @@ func (a *App) readDetail(c *ui.Context, tc *conn, now bool) {
 		c.After(wait)
 		return
 	}
-	client := tc.s.Client()
-	if client == nil {
-		return
-	}
 	d.detailRunning, d.detailAt = true, c.Now()
 	gen, ref := d.gen, d.detailRef
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
-		det, err := session.DockerInspect(ctx, client, ref)
+		det, err := session.DockerInspect(ctx, r, ref)
 		cancel()
 		a.post(func() {
 			if d.gen != gen || d.detailRef != ref {
@@ -79,7 +75,7 @@ func orDash(m locales.Messages, s string) string {
 }
 
 // dockerDetailView is the details sheet of the container chosen.
-func (a *App) dockerDetailView(c *ui.Context, m locales.Messages, tok theme.Tokens, tc *conn) {
+func (a *App) dockerDetailView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	d := a.docker
 	if !d.detailOpen {
 		return
@@ -90,7 +86,7 @@ func (a *App) dockerDetailView(c *ui.Context, m locales.Messages, tok theme.Toke
 		return
 	}
 	ct := d.info.Containers[i]
-	a.readDetail(c, tc, false)
+	a.readDetail(c, r, false)
 	w, h := c.Size()
 	fam := a.termFamily()
 	sheet(ui.Modal(c, &d.detailOpen, func() {
@@ -106,10 +102,10 @@ func (a *App) dockerDetailView(c *ui.Context, m locales.Messages, tok theme.Toke
 				}
 				if (IconButton{Icon: icons.Refresh, Label: m.Refresh()}).Clicked(c, "detailrefresh") {
 					d.detailErr = nil
-					a.readDetail(c, tc, true)
+					a.readDetail(c, r, true)
 				}
 			})
-			a.containerActions(c, m, tc, ct)
+			a.containerActions(c, m, r, ct)
 			sheetScroll(ui.Scroll(c.Key("ctrdetail")).Grow(1).Shrink(1).MinHeight(0)).Children(func() {
 				ui.Column(c).Gap(12).FillWidth().Children(func() {
 					if d.detailErr != nil {

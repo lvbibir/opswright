@@ -2,6 +2,7 @@ package app
 
 import (
 	"io"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -65,12 +66,13 @@ PID USER %CPU %MEM ELAPSED COMMAND
 	return 0
 }
 
-// did reports whether the action ran with the reference.
+// did reports whether the action ran with the reference: the action is in
+// the script, the reference an argument of the command line.
 func (d *dockerExec) did(action, ref string) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	for _, c := range d.actions {
-		if strings.Contains(c, "$D "+action+` "$1"`) && strings.HasSuffix(c, " _ '"+ref+"'") {
+		if strings.Contains(c, "$D "+action+` "$1"`) && strings.Contains(c, "-- "+session.ShellQuote(ref)) {
 			return true
 		}
 	}
@@ -221,4 +223,37 @@ func TestDockerMissing(t *testing.T) {
 	a.ShowTool(layout.Docker)
 	tt.Frame()
 	waitFor(t, tt, "the note", func() bool { return tt.HasText("Docker is not installed on this server.") })
+}
+
+// TestDockerShellLocal: opening a shell in a container on a local WSL
+// shell opens a local terminal of that distribution, which is given docker
+// exec once its own shell is at its prompt (a local session's
+// Options.Start), as an SSH host's is. Windows has no shell here to run it
+// in: the local session's Options.Start is verified on Windows itself.
+func TestDockerShellLocal(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("this computer's own shell is a Unix shell only off Windows")
+	}
+	withShells(t, session.Shell{ID: "wsl:Ubuntu", Name: "WSL · Ubuntu", Path: "/bin/sh", Unix: true})
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 900)
+	a.docker = &dockerState{}
+	id, err := a.OpenLocalTerminal()
+	cn := shellPane(t, a, id, err)
+	waitFor(t, tt, "connected", func() bool { return cn.s.Status().State == session.Connected })
+
+	tabs := len(a.ws.Tabs)
+	a.dockerShell(cn.host.ID, "c0ffee000001")
+	tt.Frame()
+	if len(a.ws.Tabs) != tabs+1 {
+		t.Fatalf("tabs %d, want %d", len(a.ws.Tabs), tabs+1)
+	}
+	shell := a.focused()
+	if shell == cn || shell.host.ID != cn.host.ID {
+		t.Fatalf("opened %q, want another pane of %q", shell.host.ID, cn.host.ID)
+	}
+	waitFor(t, tt, "connected", func() bool { return shell.s.Status().State == session.Connected })
+	waitFor(t, tt, "the command", func() bool {
+		return startOnce(shell) == "" && strings.Contains(shell.s.Term.ScreenText(), "docker exec -it c0ffee000001")
+	})
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/lvbibir/opswright/internal/session"
 	"github.com/lvbibir/opswright/internal/theme"
 	"github.com/lvbibir/opswright/locales"
-	"golang.org/x/crypto/ssh"
 )
 
 // metricsCompact is the width of the metrics bar under which its items
@@ -24,12 +23,18 @@ const metricsCompact = 760
 const metricsProbe = 5 * time.Second
 
 // metricsWanted reports whether this host shows a bar. The global switch
-// hides every host. Off hides one host while the global switch is on.
+// hides every host; there is no per-host switch for a local shell, whose
+// bar only that switch turns off. Off hides one host while the global
+// switch is on.
 func (a *App) metricsWanted(h assets.Host) bool {
-	if !a.settings.MetricsEnabled || h.Metrics == assets.MetricsOff || !hasSSH(h) {
+	if !a.settings.MetricsEnabled {
 		return false
 	}
-	return true
+	if isLocal(h.ID) {
+		_, ok := session.LocalScript(a.shell(h.ID))
+		return ok
+	}
+	return h.Metrics != assets.MetricsOff && hasSSH(h)
 }
 
 // commitMetricsMount saves the extra mount after the monitoring settings
@@ -99,12 +104,12 @@ func (a *App) stopCollectors() {
 	}
 }
 
-// syncMetrics starts one collector per host that has a visible terminal
+// syncMetrics starts one collector per target that has a visible terminal
 // and stops it when none remain visible. The collector does not take a
 // pool reference. Call it on the UI thread.
 func (a *App) syncMetrics() {
 	type want struct {
-		client   *ssh.Client
+		runner   session.Runner
 		interval int
 		mount    string
 		show     bool
@@ -124,17 +129,19 @@ func (a *App) syncMetrics() {
 		if cn == nil || cn.s == nil || cn.fw != nil || cn.kind != layout.Terminal {
 			continue
 		}
-		h := cn.host
-		if cur, ok := a.host(cn.host.ID); ok {
-			h = cur
+		key, r := a.metricsSource(cn)
+		visible := r != nil && active[cn.id]
+		// A local shell has no keepalive to probe.
+		if !isLocal(cn.host.ID) {
+			if visible {
+				cn.s.SetProbe(metricsProbe)
+			} else {
+				cn.s.SetProbe(0)
+			}
 		}
-		visible := a.metricsWanted(h) && a.gatewayExecChannel(h) && active[cn.id] && cn.s.Status().State == session.Connected
-		if visible {
-			cn.s.SetProbe(metricsProbe)
-		} else {
-			cn.s.SetProbe(0)
+		if key == "" {
+			continue // this pane reads no metrics
 		}
-		key := cn.s.Config().Key
 		w := byKey[key]
 		if w == nil {
 			w = &want{}
@@ -142,12 +149,10 @@ func (a *App) syncMetrics() {
 			order = append(order, key)
 		}
 		if visible {
-			if cl := cn.s.Client(); cl != nil {
-				w.show = true
-				w.client = cl
-				w.interval = a.settings.MetricsInterval
-				w.mount = a.settings.MetricsMount
-			}
+			w.show = true
+			w.runner = r
+			w.interval = a.settings.MetricsInterval
+			w.mount = a.settings.MetricsMount
 		}
 	}
 
@@ -170,7 +175,7 @@ func (a *App) syncMetrics() {
 	for _, k := range order {
 		w := byKey[k]
 		c := a.metrics[k]
-		if !w.show || w.client == nil {
+		if !w.show {
 			if c != nil {
 				stop = append(stop, c)
 			}
@@ -193,21 +198,46 @@ func (a *App) syncMetrics() {
 			j.c.Stop()
 			continue
 		}
-		j.c.Start(j.w.client, j.w.interval, j.w.mount)
+		j.c.Start(j.w.runner, j.w.interval, j.w.mount)
 	}
 }
 
-func (a *App) metricsCollector(cn *conn) *session.Collector {
+// metricsSource is the collector key and the runner a pane reads through:
+// one collector per local shell, one per SSH connection. Both are empty
+// for a pane that reads none: a host whose bar is off, a local shell with
+// no Unix environment, or a connection that is down or allows no commands.
+func (a *App) metricsSource(cn *conn) (string, session.Runner) {
 	if cn == nil || cn.s == nil {
+		return "", nil
+	}
+	h := a.liveHost(cn.host)
+	if !a.metricsWanted(h) {
+		return "", nil
+	}
+	if isLocal(h.ID) {
+		sh := a.shell(h.ID)
+		r, _ := session.LocalScript(sh) // metricsWanted has found it
+		return "local:" + sh.ID, r
+	}
+	if !a.gatewayExecChannel(h) || cn.s.Status().State != session.Connected {
+		return "", nil
+	}
+	return cn.s.Config().Key, session.SSH{Client: cn.s.Client()}
+}
+
+func (a *App) metricsCollector(cn *conn) *session.Collector {
+	key, _ := a.metricsSource(cn)
+	if key == "" {
 		return nil
 	}
 	a.metMu.Lock()
 	defer a.metMu.Unlock()
-	return a.metrics[cn.s.Config().Key]
+	return a.metrics[key]
 }
 
-// hideMetrics turns the bar off for one host and keeps that choice.
-// A failed save leaves the host unchanged and says so.
+// hideMetrics turns the bar off for one host and keeps that choice; the
+// bar's menu offers it for saved hosts only, a local shell having none to
+// keep it in. A failed save leaves the host unchanged and says so.
 func (a *App) hideMetrics(id string) {
 	h, ok := a.host(id)
 	if !ok {
@@ -383,13 +413,19 @@ func maxGPU(gs []session.GPU) (float64, bool) {
 	return pct, ok
 }
 
+// metricsMenu is the bar's menu entries for cn: hiding this host's bar,
+// when it is a host to hide, and the settings. A local shell has no saved
+// host to hide, so only the global switch turns its bar off.
+func (a *App) metricsMenu(m locales.Messages, cn *conn) []menuEntry {
+	var es []menuEntry
+	if !isLocal(cn.host.ID) {
+		es = append(es, menuEntry{Icon: icons.Hide, Label: m.MetricsHide(), Do: func() { a.hideMetrics(cn.host.ID) }})
+	}
+	return append(es, menuEntry{Icon: icons.Settings, Label: m.OpenSettings(), Do: func() { a.openSettings(prefMonitoring) }})
+}
+
 func (a *App) metricsItemMenu(el ui.Element, cn *conn, m locales.Messages) {
-	a.contextMenu(el, func() []menuEntry {
-		return []menuEntry{
-			{Icon: icons.Hide, Label: m.MetricsHide(), Do: func() { a.hideMetrics(cn.host.ID) }},
-			{Icon: icons.Settings, Label: m.OpenSettings(), Do: func() { a.openSettings(prefMonitoring) }},
-		}
-	})
+	a.contextMenu(el, func() []menuEntry { return a.metricsMenu(m, cn) })
 }
 
 // metricPart is a figure of the metrics bar: its icon, its word (muted)
@@ -691,7 +727,11 @@ func (a *App) metricsBar(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 			cn.metMore = false
 		}
 		ui.Spacer(c)
-		a.latencyItem(c, cn, tok, m, fam)
+		// A local shell has no SSH keepalive to time: its bar holds the
+		// items it has and nothing after them.
+		if !isLocal(h.ID) {
+			a.latencyItem(c, cn, tok, m, fam)
+		}
 	})
 }
 

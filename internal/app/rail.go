@@ -344,6 +344,16 @@ func (a *App) monitorPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 		return
 	}
 	h := a.liveHost(cn.host)
+	local := isLocal(h.ID)
+	if local {
+		if _, ok := session.LocalScript(a.shell(h.ID)); !ok {
+			panelNote(c, tok, m.MonitorLocal())
+			return
+		}
+	} else if !h.SSH() {
+		panelNote(c, tok, m.MonitorStream())
+		return
+	}
 	fam := a.termFamily()
 	dash := m.MetricsDash()
 	tc := a.monitorConn(cn)
@@ -356,14 +366,6 @@ func (a *App) monitorPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 			rd, reason = col.View()
 		}
 	}
-	if isLocal(h.ID) {
-		panelNote(c, tok, m.MonitorLocal())
-		return
-	}
-	if !h.SSH() {
-		panelNote(c, tok, m.MonitorStream())
-		return
-	}
 	a.panelCard(c, tok, "sys", icons.Host, hostTint(tok, h), m.SysSection(), "", func() {
 		osName, lat, up := dash, dash, dash
 		if rd.OSName != "" {
@@ -372,20 +374,31 @@ func (a *App) monitorPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 			osName = rd.OS
 		}
 		if tc != nil && connected {
-			d, ok := tc.s.Latency()
-			lat = latencyValue(m, d, ok)
+			if !local {
+				d, ok := tc.s.Latency()
+				lat = latencyValue(m, d, ok)
+			}
 			if !tc.up.IsZero() {
 				d := c.Now().Sub(tc.up)
 				up = fmtDur(m, d)
 				tickDur(c, d)
 			}
 		}
-		kv := []string{m.FieldHost(), h.Label(), m.SysOS(), osName, m.SysLatency(), lat, m.SysConnectedFor(), up}
+		kv := []string{m.FieldHost(), h.Label(), m.SysOS(), osName}
+		// A local shell is this computer: there is no address to reach it
+		// at, and no SSH round trip to time.
+		if !local {
+			kv = append(kv, m.SysLatency(), lat)
+		}
+		kv = append(kv, m.SysConnectedFor(), up)
 		// A BSD release already names its kernel.
 		if rd.Kernel != "" && !strings.Contains(osName, rd.Kernel) {
 			kv = append(kv, m.SysKernel(), rd.Kernel)
 		}
-		facts(c, tok, fam, append(kv, m.SysAddress(), h.Target())...)
+		if !local {
+			kv = append(kv, m.SysAddress(), h.Target())
+		}
+		facts(c, tok, fam, kv...)
 	})
 	switch {
 	case tc == nil:
