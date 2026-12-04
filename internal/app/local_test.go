@@ -112,6 +112,9 @@ func TestDefaultShellSetting(t *testing.T) {
 	tt.SetSize(1200, 2600)
 	tt.Frame()
 	mustFind(t, tt, "What a new local terminal runs. The other shells are in the local terminal menu.")
+	// The page grows as its sections do: the row is scrolled to rather than
+	// assumed to fit the window.
+	scrollSettingsTo(t, tt, "Default shell")
 	mustClick(t, tt, "PowerShell")
 	mustClick(t, tt, "Git Bash")
 	tt.Frame()
