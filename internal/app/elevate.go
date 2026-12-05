@@ -23,12 +23,13 @@ const elevateCommand = "su -"
 // root already, or no password is saved. A locked store, and a host
 // without a password, leave the terminal as the login user's, as it is.
 //
-// The password is read from the encrypted store as each shell starts, so
-// an edit, or an unlock since, takes effect. The server's processes are
-// read only when the connection may run commands of its own
-// (gatewayExecChannel): through a gateway that serves the terminal and
-// nothing else they are not, and the shell goes on without the elevation
-// rather than typing a password at a prompt that may not be su's.
+// It is asked for as each shell starts, so an edit, or an unlock since,
+// takes effect: a pane made while the store was locked elevates once it
+// is unlocked. The server's processes are read only when the connection
+// may run commands of its own (gatewayExecChannel): through a gateway
+// that serves the terminal and nothing else they are not, and the shell
+// goes on without the elevation rather than typing a password at a
+// prompt that may not be su's.
 func (a *App) elevateOptions(h assets.Host) *session.Elevate {
 	if !h.TerminalSu || h.User == "root" {
 		return nil
@@ -88,13 +89,19 @@ var (
 // nil when they may, and otherwise the error to hand the agent. Elevation
 // reuses the host's own su password (Host.TerminalSu, keychain.HostElevate),
 // so there is no separate per-agent switch; a host whose login user is
-// root already runs as root without it. It needs no connection.
+// root already runs as root without it. The host has to say its own
+// terminals become root as well: a password entry left behind by a failed
+// rollback, an old version or an edited store grants nothing on its own.
+// It needs no connection.
 func (a *App) agentElevate(h assets.Host) error {
 	if !h.SSH() {
 		return errAgentElevateNoSSH
 	}
 	if h.User == "root" {
 		return errAgentElevateRoot
+	}
+	if !h.TerminalSu {
+		return errAgentElevateNoPass
 	}
 	ok, err := a.kc.Exists(keychain.HostElevate(h.ID))
 	switch {

@@ -206,12 +206,21 @@ func (a *App) saveHostSecrets(h assets.Host, fresh bool, changes []keychain.Chan
 }
 
 func (a *App) deleteHostSecrets(id string) error {
-	if h, ok := a.store.Get(id); !ok || (h.Auth != assets.AuthPassword && h.Auth != assets.AuthKey && !h.Startup && !h.TerminalSu) {
+	h, ok := a.store.Get(id)
+	if !ok {
+		return a.store.Delete(id)
+	}
+	// The su password goes with the host it belongs to, and with nothing
+	// else: how the host logs in changing does not touch it. It goes even
+	// when the host no longer says it elevates, since an entry left behind
+	// by a failed rollback or an older version would otherwise stay in the
+	// store for good; a locked store cannot be written at all, so a host
+	// with no secrets of its own is then deleted as it is.
+	ownSecrets := h.Auth == assets.AuthPassword || h.Auth == assets.AuthKey || h.Startup || h.TerminalSu
+	if !ownSecrets && !a.unlocked() {
 		return a.store.Delete(id)
 	}
 	tx := &secretTx{kc: a.kc}
-	// The su password goes with the host it belongs to, and with nothing
-	// else: how the host logs in changing does not touch it.
 	changes := append(hostSecretDeletes(id), keychain.Change{Key: keychain.HostElevate(id), Delete: true})
 	if err := tx.setBatch(changes); err != nil {
 		return &keychainDeleteError{errors.Join(err, tx.rollback())}

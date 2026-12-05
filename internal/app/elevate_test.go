@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"io"
 	"strings"
 	"sync"
@@ -149,6 +150,46 @@ func TestElevateAfterUnlock(t *testing.T) {
 	waitFor(t, tt, "root", func() bool { return strings.Contains(c.s.Term.ScreenText(), "root#") })
 	if got := log.lines(); len(got) == 0 || got[0] != "password" {
 		t.Fatalf("typed %q", got)
+	}
+}
+
+// TestAgentElevateNeedsTheHostSwitch: agents may run as root only where
+// the host itself says its terminals do. A password entry left behind by a
+// failed rollback, an older version or an edited store grants nothing, and
+// deleting the host takes it away.
+func TestAgentElevateNeedsTheHostSwitch(t *testing.T) {
+	a, _ := newTestApp(t)
+	h, err := a.store.Add(assets.Host{Name: "web", Address: "10.0.0.1", User: "demo", Auth: assets.AuthAgent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	key := keychain.HostElevate(h.ID)
+	if err := a.kc.Set(key, []byte("rootpw")); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.agentElevate(h); !errors.Is(err, errAgentElevateNoPass) {
+		t.Fatalf("a leftover entry granted root: %v", err)
+	}
+	if a.mcpHostOf(h).Elevate {
+		t.Fatal("a leftover entry was listed as elevating")
+	}
+	h.TerminalSu = true
+	if err := a.agentElevate(h); err != nil {
+		t.Fatalf("a host that elevates was refused: %v", err)
+	}
+	if !a.mcpHostOf(h).Elevate {
+		t.Fatal("a host that elevates was not listed as elevating")
+	}
+	// Deleting the host takes the entry with it, whatever the host said.
+	h.TerminalSu = false
+	if _, err := a.store.Update(h); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.DeleteHost(h.ID); err != nil {
+		t.Fatal(err)
+	}
+	if a.kc.Has(key) {
+		t.Fatal("a deleted host kept a leftover su password")
 	}
 }
 
