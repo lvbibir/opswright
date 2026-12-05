@@ -92,6 +92,13 @@ func TestTermUserTold(t *testing.T) {
 	if !strings.Contains(term, "Host name: web") || !strings.Contains(term, "the lines you type there run as root") || strings.Contains(term, "still run as") {
 		t.Fatal(term)
 	}
+
+	// Where run_command may run as root itself, the model is told to ask
+	// for as_root, not to send the user to the terminal.
+	own := hostMessageFor(TargetSSH, HostMeta{Name: "web", User: "ops", TermUser: "root", CanRoot: true})
+	if !strings.Contains(own, "pass as_root") || !strings.Contains(own, "still run as ops") || strings.Contains(own, "run in the terminal") {
+		t.Fatal(own)
+	}
 }
 
 // TestSSHTerminalTarget: an SSH host worked on through its terminal has

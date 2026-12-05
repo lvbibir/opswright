@@ -78,6 +78,9 @@ type HostMeta struct {
 	// TermUser is who an SSH host's linked terminal switched to with su
 	// or sudo -i: a name, else "uid N"; empty while it runs as the login.
 	TermUser string
+	// CanRoot says run_command may run as root on this host by itself,
+	// with as_root, which the user is asked to allow.
+	CanRoot bool
 }
 
 func hostMessage(h HostMeta) string {
@@ -106,6 +109,10 @@ func termUserNote(t Target, h HostMeta, changed bool) string {
 		return "The linked terminal runs as " + login + ", the SSH login user, again."
 	case t == TargetSSHTerminal:
 		return "The linked terminal now runs as " + h.TermUser + ", switched from " + login + " with su or sudo: the lines you type there run as " + h.TermUser + "."
+	case h.CanRoot:
+		return "The linked terminal now runs as " + h.TermUser + ", switched from " + login + " with su or sudo. " +
+			"run_command can run as " + h.TermUser + " itself: pass as_root, and the user is asked to allow it. " +
+			"Without as_root, and for the file tools, commands still run as " + login + ": do not assume their output is what " + h.TermUser + " would see."
 	}
 	return "The linked terminal now runs as " + h.TermUser + ", switched from " + login + " with su or sudo. " +
 		"run_command and the file tools do not follow it: they still run as " + login + ". " +

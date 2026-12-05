@@ -200,12 +200,23 @@ func (a *App) readTermUser(ctx context.Context, state *aiState, s *session.Sessi
 	return userName(u)
 }
 
+// assistantMayRoot says the assistant of pane cn can run commands as root
+// on its own, with as_root, which it asks for first: the host says its own
+// terminals become root and the store that holds that password is open. It
+// reads metadata only, as the banner asks it on every frame; whether the
+// password is really saved is settled when a command asks for root.
+func (a *App) assistantMayRoot(cn *conn) bool {
+	return a.liveHost(cn.host).TerminalSu && a.unlocked()
+}
+
 // termUserBanner says that the linked terminal of pane cn was switched to
 // another user while the assistant still runs as the login user, with a
-// button to type into the terminal instead.
+// button to type into the terminal instead. A host whose own terminals
+// become root says nothing: there the assistant runs as root itself when
+// it has to, and asks first.
 func (a *App) termUserBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
 	user := switchedTo(cn)
-	if user == "" || cn.ai.inTerm || cn.ai.user.seen == user || a.userTerminal(cn) == nil {
+	if user == "" || cn.ai.inTerm || cn.ai.user.seen == user || a.userTerminal(cn) == nil || a.assistantMayRoot(cn) {
 		return
 	}
 	id := cn.id

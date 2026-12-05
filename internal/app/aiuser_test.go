@@ -93,3 +93,27 @@ func TestNoteTermUser(t *testing.T) {
 		t.Fatal("a user without a name")
 	}
 }
+
+// TestAssistantMayRoot: the assistant runs as root on its own where the
+// host says its terminals become root and the store holding that password
+// is open, so the banner that offers the terminal instead is not shown
+// there; neither is missing enough to keep it.
+func TestAssistantMayRoot(t *testing.T) {
+	a, _ := newTestApp(t)
+	h := savedHost(t, a, "web", "127.0.0.1")
+	cn := &conn{host: h}
+	if a.assistantMayRoot(cn) {
+		t.Fatal("a host whose terminals do not become root")
+	}
+	h.TerminalSu = true
+	if _, err := a.store.Update(h); err != nil {
+		t.Fatal(err)
+	}
+	if !a.assistantMayRoot(cn) {
+		t.Fatal("a host whose terminals become root")
+	}
+	a.LockApp()
+	if a.assistantMayRoot(cn) {
+		t.Fatal("a store that holds the password is locked")
+	}
+}
