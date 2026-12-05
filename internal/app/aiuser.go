@@ -200,23 +200,30 @@ func (a *App) readTermUser(ctx context.Context, state *aiState, s *session.Sessi
 	return userName(u)
 }
 
-// assistantMayRoot says the assistant of pane cn can run commands as root
-// on its own, with as_root, which it asks for first: the host says its own
-// terminals become root and the store that holds that password is open. It
+// assistantReachesTermUser says the assistant of pane cn can run commands
+// itself as whoever its linked terminal runs as now. Only root is reached
+// that way: with as_root, which it asks for first, where the host says its
+// own terminals become root, the login user is not root already (as_root is
+// refused there) and the store holding that password is open. Any other
+// user the terminal switched to is reached by typing into the terminal. It
 // reads metadata only, as the banner asks it on every frame; whether the
 // password is really saved is settled when a command asks for root.
-func (a *App) assistantMayRoot(cn *conn) bool {
-	return a.liveHost(cn.host).TerminalSu && a.unlocked()
+func (a *App) assistantReachesTermUser(cn *conn) bool {
+	if !cn.ai.user.ok || cn.ai.user.u.UID != 0 {
+		return false
+	}
+	h := a.liveHost(cn.host)
+	return h.TerminalSu && h.User != "root" && a.unlocked()
 }
 
 // termUserBanner says that the linked terminal of pane cn was switched to
-// another user while the assistant still runs as the login user, with a
-// button to type into the terminal instead. A host whose own terminals
-// become root says nothing: there the assistant runs as root itself when
-// it has to, and asks first.
+// another user the assistant cannot run as itself, with a button to type
+// into the terminal instead. A terminal that became root on a host whose
+// own terminals do says nothing: there the assistant runs as root itself
+// when it has to, and asks first.
 func (a *App) termUserBanner(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Messages) {
 	user := switchedTo(cn)
-	if user == "" || cn.ai.inTerm || cn.ai.user.seen == user || a.userTerminal(cn) == nil || a.assistantMayRoot(cn) {
+	if user == "" || cn.ai.inTerm || cn.ai.user.seen == user || a.userTerminal(cn) == nil || a.assistantReachesTermUser(cn) {
 		return
 	}
 	id := cn.id

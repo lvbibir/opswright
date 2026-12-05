@@ -953,7 +953,7 @@ func (a *App) aiMeta(c *conn) agent.HostMeta {
 		cwd = t.cwd
 	}
 	return agent.HostMeta{Name: c.host.Label(), Address: c.host.Addr(), User: c.host.User, Cwd: cwd,
-		Protocol: a.aiConnection(c.host), CanRoot: a.assistantMayRoot(c)}
+		Protocol: a.aiConnection(c.host), CanRoot: a.assistantReachesTermUser(c)}
 }
 
 func (a *App) aiTerminal(c *conn) string {

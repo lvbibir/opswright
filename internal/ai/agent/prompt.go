@@ -78,8 +78,9 @@ type HostMeta struct {
 	// TermUser is who an SSH host's linked terminal switched to with su
 	// or sudo -i: a name, else "uid N"; empty while it runs as the login.
 	TermUser string
-	// CanRoot says run_command may run as root on this host by itself,
-	// with as_root, which the user is asked to allow.
+	// CanRoot says the assistant can run as the linked terminal's user by
+	// itself: the terminal runs as root and run_command may use as_root,
+	// which the user is asked to allow.
 	CanRoot bool
 }
 

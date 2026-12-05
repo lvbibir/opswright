@@ -94,26 +94,54 @@ func TestNoteTermUser(t *testing.T) {
 	}
 }
 
-// TestAssistantMayRoot: the assistant runs as root on its own where the
-// host says its terminals become root and the store holding that password
-// is open, so the banner that offers the terminal instead is not shown
-// there; neither is missing enough to keep it.
-func TestAssistantMayRoot(t *testing.T) {
+// TestAssistantReachesTermUser: the assistant runs as the linked
+// terminal's user by itself only where that user is root and as_root is
+// there to reach it, so the banner that offers the terminal instead is not
+// shown there; a terminal switched to any other user keeps it.
+func TestAssistantReachesTermUser(t *testing.T) {
 	a, _ := newTestApp(t)
 	h := savedHost(t, a, "web", "127.0.0.1")
-	cn := &conn{host: h}
-	if a.assistantMayRoot(cn) {
-		t.Fatal("a host whose terminals do not become root")
-	}
-	h.TerminalSu = true
+	h.User, h.TerminalSu = "sysadm", true
 	if _, err := a.store.Update(h); err != nil {
 		t.Fatal(err)
 	}
-	if !a.assistantMayRoot(cn) {
-		t.Fatal("a host whose terminals become root")
+	cn := &conn{host: h, ai: &aiState{}}
+	if a.assistantReachesTermUser(cn) {
+		t.Fatal("a terminal whose user was never read")
 	}
+	// sysadm logged in, and switched the terminal to app.
+	cn.ai.user.ok, cn.ai.user.u = true, session.TermUser{LoginUID: 1000, Login: "sysadm", UID: 1000, Name: "app"}
+	if a.assistantReachesTermUser(cn) {
+		t.Fatal("a terminal switched to another user")
+	}
+	// The same login, elevated to root by Opswright itself.
+	cn.ai.user.u = session.TermUser{LoginUID: 1000, Login: "sysadm", UID: 0, Name: "root"}
+	if !a.assistantReachesTermUser(cn) {
+		t.Fatal("a terminal that became root on a host whose own terminals do")
+	}
+	h.TerminalSu = false
+	if _, err := a.store.Update(h); err != nil {
+		t.Fatal(err)
+	}
+	if a.assistantReachesTermUser(cn) {
+		t.Fatal("a host whose terminals do not become root")
+	}
+	// A root login runs as root already, and is refused as_root.
+	h.TerminalSu, h.User = true, "root"
+	if _, err := a.store.Update(h); err != nil {
+		t.Fatal(err)
+	}
+	cn.ai.user.u = session.TermUser{LoginUID: 0, Login: "root", UID: 0, Name: "root"}
+	if a.assistantReachesTermUser(cn) {
+		t.Fatal("as_root is refused where the login user is root already")
+	}
+	h.User = "sysadm"
+	if _, err := a.store.Update(h); err != nil {
+		t.Fatal(err)
+	}
+	cn.ai.user.u = session.TermUser{LoginUID: 1000, Login: "sysadm", UID: 0, Name: "root"}
 	a.LockApp()
-	if a.assistantMayRoot(cn) {
+	if a.assistantReachesTermUser(cn) {
 		t.Fatal("a store that holds the password is locked")
 	}
 }
