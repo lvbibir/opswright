@@ -85,7 +85,9 @@ func TestElevateAsksOnce(t *testing.T) {
 	in := &serializedInput{WriteCloser: sb}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }})
 	close(a.matched)
-	(&Session{}).elevate(context.Background(), in, a)
+	if !(&Session{}).elevate(context.Background(), in, a) {
+		t.Fatal("nothing may be typed after the password was answered")
+	}
 	want := "su -\rs3cret\r"
 	waitFor(t, "the command and the password", func() bool { return sb.String() == want })
 	a.feed([]byte("Password: "))
@@ -95,7 +97,8 @@ func TestElevateAsksOnce(t *testing.T) {
 }
 
 // TestElevateWithoutAPrompt: a prompt that never comes types nothing and
-// is told as such, so the shell goes on as the login user's.
+// is told as such, and the shell may not be typed into behind su, which
+// may still be asking.
 func TestElevateWithoutAPrompt(t *testing.T) {
 	old := elevateWait
 	elevateWait = 40 * time.Millisecond
@@ -103,7 +106,9 @@ func TestElevateWithoutAPrompt(t *testing.T) {
 	var reasons reasonLog
 	sb := &syncBuf{}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }, Failed: reasons.add})
-	(&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a)
+	if (&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a) {
+		t.Fatal("the shell may go on behind su")
+	}
 	if got := reasons.all(); len(got) != 1 || got[0] != "timeout" {
 		t.Fatalf("reasons %v", got)
 	}
@@ -112,13 +117,15 @@ func TestElevateWithoutAPrompt(t *testing.T) {
 	}
 }
 
-// TestElevateWithoutAPassword: nothing is typed at all, and no prompt is
-// waited for.
+// TestElevateWithoutAPassword: nothing is typed at all, no prompt is
+// waited for, and the shell is the login user's to go on with.
 func TestElevateWithoutAPassword(t *testing.T) {
 	var reasons reasonLog
 	sb := &syncBuf{}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return nil }, Failed: reasons.add})
-	(&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a)
+	if !(&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a) {
+		t.Fatal("the shell may not go on when nothing was typed")
+	}
 	if got := reasons.all(); len(got) != 1 || got[0] != "password" {
 		t.Fatalf("reasons %v", got)
 	}
@@ -137,7 +144,9 @@ func TestElevateCancelled(t *testing.T) {
 	sb := &syncBuf{}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }})
 	cancel()
-	(&Session{}).elevate(ctx, &serializedInput{WriteCloser: sb}, a)
+	if (&Session{}).elevate(ctx, &serializedInput{WriteCloser: sb}, a) {
+		t.Fatal("the shell may go on behind a su that was left asking")
+	}
 	if strings.Contains(sb.String(), "s3cret") {
 		t.Fatalf("typed %q", sb.String())
 	}
@@ -193,6 +202,91 @@ func TestElevateProbe(t *testing.T) {
 				t.Fatalf("the password is on screen: %q", screen)
 			}
 		})
+	}
+}
+
+// TestElevateFailureTypesNothingBehindIt: a su whose prompt never comes
+// gets nothing typed behind it: the cd and the start command would be
+// taken as its password.
+func TestElevateFailureTypesNothingBehindIt(t *testing.T) {
+	old := elevateWait
+	elevateWait = 40 * time.Millisecond
+	defer func() { elevateWait = old }()
+	srv := server(t)
+	var reasons reasonLog
+	s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()},
+		Options{
+			Dir:   "/srv",
+			Start: func(context.Context, *ssh.Client) string { return "first" },
+			Elevate: &Elevate{
+				Command: "su -", Prompt: "Never: ",
+				Password: func() []byte { return []byte("s3cret") },
+				Failed:   reasons.add,
+			},
+		}, 80, 24)
+	defer s.Close()
+	s.Start()
+	waitText(t, s, "you said: su -")
+	waitFor(t, "the reason timeout", func() bool { return len(reasons.all()) > 0 })
+	if got := reasons.all(); len(got) != 1 || got[0] != "timeout" {
+		t.Fatalf("reasons %v", got)
+	}
+	time.Sleep(100 * time.Millisecond) // and nothing comes behind it
+	if text := s.Term.ScreenText(); strings.Contains(text, "you said: cd") || strings.Contains(text, "you said: first") {
+		t.Fatalf("typed behind su:\n%s", text)
+	}
+}
+
+// TestElevateWithoutAPasswordEntersDir: a host whose su password is gone
+// is not elevated at all, and its terminal still gets its directory and
+// its start command.
+func TestElevateWithoutAPasswordEntersDir(t *testing.T) {
+	srv := server(t)
+	var reasons reasonLog
+	s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()},
+		Options{
+			Dir:   "/srv",
+			Start: func(context.Context, *ssh.Client) string { return "first" },
+			Elevate: &Elevate{
+				Command: "su -", Prompt: "Password: ",
+				Password: func() []byte { return nil },
+				Failed:   reasons.add,
+			},
+		}, 80, 24)
+	defer s.Close()
+	s.Start()
+	waitText(t, s, "you said: cd '/srv'")
+	waitText(t, s, "you said: first")
+	if text := s.Term.ScreenText(); strings.Contains(text, "su -") {
+		t.Fatalf("su was typed without a password:\n%s", text)
+	}
+}
+
+// TestElevateEntersDirAsRoot: once su made the shell root, the cd and the
+// start command are typed into root's shell.
+func TestElevateEntersDirAsRoot(t *testing.T) {
+	fg := &fakeProbe{}
+	fg.set(1000, 1000, "bash")
+	srv := server(t)
+	srv.Exec = fg.exec
+	srv.Shell = suShell("s3cret", fg, "su")
+	var reasons reasonLog
+	s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()},
+		Options{
+			Dir:   "/srv",
+			Start: func(context.Context, *ssh.Client) string { return "first" },
+			Elevate: &Elevate{
+				Command: "su -", Prompt: "Password: ", Probe: true,
+				Password: func() []byte { return []byte("s3cret") },
+				Failed:   reasons.add,
+			},
+		}, 80, 24)
+	defer s.Close()
+	s.Start()
+	waitText(t, s, "you said: cd '/srv'")
+	waitText(t, s, "you said: first")
+	if got := reasons.all(); len(got) != 0 {
+		t.Fatalf("reasons %v", got)
 	}
 }
 

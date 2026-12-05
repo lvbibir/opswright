@@ -88,7 +88,9 @@ type Options struct {
 	Start func(ctx context.Context, client *ssh.Client) string
 	// Elevate, when set, is typed before the cd to Dir, and its password
 	// is answered: the shell and its startup commands run as root. A
-	// shell that cannot be elevated goes on as the login user's.
+	// shell that is not elevated at all goes on as the login user's; one
+	// whose command was typed and did not make it root gets nothing typed
+	// behind it.
 	Elevate *Elevate
 }
 
@@ -699,14 +701,17 @@ const (
 // gives. Each part is typed once the shell has printed and gone quiet for
 // dirQuiet, or after dirWait: typed before the prompt, the terminal would
 // echo it twice. It gives up when shell is gone, and when the elevation
-// does not happen the shell simply goes on as the login user's.
+// says nothing more may be typed: su may still be waiting for its
+// password, which the cd and the start command would be taken as.
 func (s *Session) enterShell(ctx context.Context, client *ssh.Client, shell *ssh.Session, elevate *elevateAsk, start time.Time) {
 	in, ok := s.shellQuiet(shell, start)
 	if !ok {
 		return
 	}
 	if elevate != nil {
-		s.elevate(ctx, in, elevate)
+		if !s.elevate(ctx, in, elevate) {
+			return // su may still be waiting for its password
+		}
 		if in, ok = s.shellQuiet(shell, time.Now()); !ok {
 			return
 		}

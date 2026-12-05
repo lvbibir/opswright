@@ -128,8 +128,11 @@ func (e *Elevate) failed(reason string) {
 
 // elevate types e's command into the shell in and answers its password
 // prompt once, saying through Failed why it could not. It runs on
-// enterShell's goroutine, so it may wait.
-func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAsk) {
+// enterShell's goroutine, so it may wait. It reports whether anything may
+// still be typed into the shell: false once the command was typed and the
+// shell is not known to be root's, since the program may still be waiting
+// for its password and would take what follows as one.
+func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAsk) bool {
 	e := a.e
 	pass := []byte(nil)
 	if e.Password != nil {
@@ -138,7 +141,7 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 	if len(pass) == 0 {
 		a.stop()
 		e.failed("password")
-		return
+		return true // nothing was typed
 	}
 	defer clear(pass)
 	// A shell that already runs as root is left alone: the prompt would
@@ -149,22 +152,22 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 			a.probe = false
 		case fg.LoginUID == 0:
 			a.stop()
-			return // already root: nothing to do
+			return true // nothing was typed
 		}
 	}
 	if err := in.send([]byte(e.Command + "\r")); err != nil {
 		a.stop()
-		return
+		return true // nothing was typed
 	}
 	select {
 	case <-a.matched:
 	case <-time.After(elevateWait):
 		a.stop()
 		e.failed("timeout")
-		return
+		return false
 	case <-ctx.Done():
 		a.stop()
-		return
+		return false
 	}
 	// The prompt must be the program's own, not one that happens to end
 	// the same way: a password typed at a shell prompt is echoed, and
@@ -176,7 +179,7 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 		case !strings.Contains(fg.Comm, elevateProgram):
 			a.stop()
 			e.failed("not-su")
-			return
+			return false
 		}
 	}
 	answer := append(append([]byte(nil), pass...), '\r')
@@ -187,7 +190,9 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 	// cannot be read, whether it worked is the terminal's to show.
 	if a.probe && !s.awaitRoot(ctx) {
 		e.failed("refused")
+		return false
 	}
+	return true
 }
 
 // awaitRoot reports whether the shell has become root, reading the server
