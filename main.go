@@ -201,24 +201,19 @@ func main() {
 		installWindowStates(a)
 		mygo.App.OnQuit(a.Close)
 		prepareWindowState("main")
-		w := mygo.NewWindow(mygo.WindowOptions{
-			Title:     "Opswright",
-			Width:     1200,
-			Height:    760,
-			MinWidth:  820,
-			MinHeight: 520,
-			StateKey:  "main",
-			// One unified toolbar: the page draws the title area, the
-			// window controls sit over it.
-			TitleBarStyle:  mygo.TitleBarHiddenInset,
-			TitleBarHeight: 40,
-			// The title bar draws the window's buttons, in the app's look
-			// (app.WindowControls).
-			HideWindowButtons: true,
-			BackgroundColor:   windowChrome(),
+		opts := mygo.WindowOptions{
+			Title:           "Opswright",
+			Width:           1200,
+			Height:          760,
+			MinWidth:        820,
+			MinHeight:       520,
+			StateKey:        "main",
+			BackgroundColor: windowChrome(),
 			// Native UI only: no web view anywhere in Opswright.
 			Content: ui.View(a.View),
-		})
+		}
+		applyWorkspaceChrome(&opts, windowFrameless())
+		w := mygo.NewWindow(opts)
 		rememberWindow(w, "main")
 		d = newDesktop(a, w)
 		mygo.App.OnSecondInstance(func([]string, string) { showMain() })
