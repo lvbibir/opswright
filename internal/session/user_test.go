@@ -72,6 +72,13 @@ func TestParseUser(t *testing.T) {
 	if u, err := parseUser("1000 1001 - -"); err != nil || u.Login != "" || u.Name != "" || u.UID != 1001 {
 		t.Fatalf("no names: %+v %v", u, err)
 	}
+	// A terminal that logged in as root runs as root without switching.
+	if u, err := parseUser("0 0 root root"); err != nil || u.Switched() || !u.Root() {
+		t.Fatalf("a root login: %+v %v", u, err)
+	}
+	if u, err := parseUser("1000 1000 demo demo"); err != nil || u.Root() {
+		t.Fatalf("a plain login: %+v %v", u, err)
+	}
 	for _, out := range []string{"", "1000 0 alice", "x 0 a b", "1000 -1 a b"} {
 		if _, err := parseUser(out); !errors.Is(err, ErrNoUser) {
 			t.Errorf("parseUser(%q) = %v", out, err)
