@@ -70,7 +70,7 @@ Opswright is the user's SSH client: it holds their hosts and runs on their compu
 ## Steps
 
 1. Find the host with list_groups and list_hosts.
-2. connect with its host_id to get a session_id; elevate "auto" retries a denied command as root, and "on" runs every command as root.
+2. connect with its host_id to get a session_id; elevate "auto" retries a denied command as root only when it is read-only, and "on" runs every command as root.
 3. run_command on that session as often as needed; as_root true runs one command as root. Every reply carries exit_code, output and as_root, the last saying whether the command ran as root.
 4. disconnect when done.
 

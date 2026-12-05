@@ -30,7 +30,7 @@ var All = []Spec{
 	},
 	{
 		Name:        "connect",
-		Description: "Open an SSH connection to a saved host using the credentials Opswright holds; they are never revealed to you. Returns a session_id for run_command. Fails if the host needs a password or passphrase typed, or its host key is not trusted yet. elevate \"on\" runs every command as root, \"auto\" retries a command as root when it is denied, and \"off\" (the default) never elevates. Elevation needs a su password saved for the host; list_hosts reports elevate true for such a host.",
+		Description: "Open an SSH connection to a saved host using the credentials Opswright holds; they are never revealed to you. Returns a session_id for run_command. Fails if the host needs a password or passphrase typed, or its host key is not trusted yet. elevate \"on\" runs every command as root, \"auto\" retries a denied command as root only when it is read-only, and \"off\" (the default) never elevates. Elevation needs a su password saved for the host; list_hosts reports elevate true for such a host.",
 		Exposes:     AgentAPI,
 		CanRoot:     true,
 		Props: []Prop{

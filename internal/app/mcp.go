@@ -64,8 +64,8 @@ type mcpSession struct {
 	execOK bool
 	// elevate is the session's elevation ("off", "auto" or "on"), as
 	// connect set it. "on" runs every command as root; "auto" runs as
-	// the login user and retries as root when a command is denied; "off"
-	// never elevates.
+	// the login user and retries a denied command as root only when the
+	// rules grade it read-only; "off" never elevates.
 	elevate string
 	shell   *mcpShell
 	// root is the session's shell made root, opened on the first command
@@ -282,7 +282,7 @@ func (a *App) mcpSession(id string) (*mcpSession, error) {
 	return nil, fmt.Errorf("no session %q; call connect first", id)
 }
 
-const mcpInstructions = "Opswright holds the user's saved SSH hosts. Call list_groups or list_hosts to find a host, connect with its id to get a session_id, then run_command on that session and disconnect when done. Passwords, keys and passphrases are never revealed; a host that needs one typed is refused. Every command runs on a real server: prefer read-only commands and ask the user before anything destructive. A host whose list_hosts elevate is true may run as root: connect with elevate \"on\" or \"auto\", or run_command with as_root, but only when the task really needs root, and ask the user first."
+const mcpInstructions = "Opswright holds the user's saved SSH hosts. Call list_groups or list_hosts to find a host, connect with its id to get a session_id, then run_command on that session and disconnect when done. Passwords, keys and passphrases are never revealed; a host that needs one typed is refused. Every command runs on a real server: prefer read-only commands and ask the user before anything destructive. A host whose list_hosts elevate is true may run as root: connect with elevate \"on\" or \"auto\", or run_command with as_root, but only when the task really needs root, and ask the user first. \"auto\" runs a denied command as root again only when it is read-only; anything that can change the server has to ask for as_root."
 
 // mcpHandler is the endpoint and its tools. The tools run on the server's
 // goroutines: they read the store, the keychain and the pool, all safe
@@ -679,7 +679,9 @@ func mcpElevateMode(s string) (string, error) {
 
 // mcpNeedsRoot says the output of a command that failed reads like it
 // needed root: what Linux and BSD shells print for a denied write or a
-// privileged operation. Only "auto" acts on it, and only once per command.
+// privileged operation. It is only what makes "auto" look at a command
+// again, and only once per command: whether that command may run a second
+// time, as root, is settled in mcpRun.
 func mcpNeedsRoot(s string) bool {
 	l := strings.ToLower(s)
 	for _, p := range []string{"permission denied", "operation not permitted", "must be root", "are you root", "need to be root", "access denied"} {
@@ -776,12 +778,24 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 	if err := aud.Record(started); err != nil {
 		return "", mcpAuditError{"audit unavailable; command was not executed", err}
 	}
+	firstAt := time.Now()
 	used := a.mcpAttempt(runCtx, s, args.Command, args.Dir, asRoot, timeout, cancel)
+	firstDur := time.Since(firstAt)
 	elevated := asRoot
 	note := ""
 	if s.elevate == "auto" && !asRoot && used.err == nil && used.code != 0 && !used.limited && mcpNeedsRoot(used.text) {
-		if err := a.mcpMayRoot("run_command", s.host); err != nil {
+		// Running a command again repeats whatever it already did, this
+		// time as root, so only one the rules grade as read-only may be
+		// run twice; one that can change the server is left to the agent
+		// to ask for with as_root. The denied attempt is recorded before
+		// the root run, so the log shows that the command ran twice, and
+		// why.
+		if grade := engine.Classify(action(false), scope); grade.Risk != policy.RiskReadOnly {
+			note = "the command was denied as the login user; it can change the server, so it was not run again as root: ask for as_root if it needs root"
+		} else if err := a.mcpMayRoot("run_command", s.host); err != nil {
 			note = err.Error()
+		} else if err := mcpRecordDenied(aud, started, used, firstDur); err != nil {
+			return "", errors.Join(used.err, mcpAuditError{"command execution finished but audit recording failed; do not retry the command automatically", err})
 		} else if second := a.mcpAttempt(runCtx, s, args.Command, args.Dir, true, timeout, cancel); second.err != nil {
 			note = second.err.Error()
 		} else {
@@ -811,6 +825,19 @@ func (a *App) mcpRun(ctx context.Context, raw json.RawMessage, aud *audit.Log) (
 		return "", errors.New(joinOut(used.err.Error(), text))
 	}
 	return toJSON(map[string]any{"exit_code": used.code, "output": text, "as_root": elevated}), nil
+}
+
+// mcpRecordDenied records the attempt that was denied as the login user and
+// is about to run again as root, from the record the command started with:
+// "auto" only ever retries a command that ran as the login user, so that
+// record is this attempt's own. Without it the log would show only the
+// root run, and not that the command ran twice.
+func mcpRecordDenied(aud *audit.Log, started policy.AuditRecord, used mcpAttempt, dur time.Duration) error {
+	rec := started
+	exit := used.code
+	rec.Verdict = "retried-as-root"
+	rec.ExitCode, rec.DurationMS, rec.OutputBytes = &exit, dur.Milliseconds(), used.bytes
+	return aud.Record(rec)
 }
 
 // mcpAttempt runs the command once, as root or as the login user, and

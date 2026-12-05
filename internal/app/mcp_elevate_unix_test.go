@@ -39,6 +39,12 @@ func fakeSuDir(t *testing.T) string {
 		"[ \"$p\" = 'rootpw' ] || { printf 'su: Authentication failure\\n' >&2; exit 1; }\n"+
 		"FAKE_ROOT=1; export FAKE_ROOT\nexec /bin/sh\n")
 	write("id", "#!/bin/sh\n[ -n \"$FAKE_ROOT\" ] && echo 0 || echo 1000\n")
+	// ls is read-only by the rules: it is denied as the login user,
+	// whatever user the test itself runs as, and works as root.
+	write("ls", "#!/bin/sh\n[ -n \"$FAKE_ROOT\" ] || { echo 'ls: cannot open directory: Permission denied' >&2; exit 2; }\necho root-ok\n")
+	// apt is a command that changes the server: denied, and never run again
+	// as root on its own.
+	write("apt", "#!/bin/sh\necho 'E: Could not open lock file: Permission denied' >&2\nexit 100\n")
 	return dir
 }
 
@@ -73,7 +79,9 @@ func shellOnPath(dir string) sshtest.Shell {
 
 // elevateHost reaches a bastion whose shell has a fake su, and saves a su
 // password for the host so agents may elevate: elevation reuses the host's
-// own su password, and an empty savePw leaves the host without one.
+// own su password, and an empty savePw leaves the host without one. The
+// host says its own terminals become root either way: that, and not the
+// password alone, is what agents are refused without.
 func elevateHost(t *testing.T, a *App, savePw string) assets.Host {
 	t.Helper()
 	srv, err := sshtest.Start("127.0.0.1:0", "demo", "secret")
@@ -84,6 +92,10 @@ func elevateHost(t *testing.T, a *App, savePw string) assets.Host {
 	srv.Exec = nil // a bastion: every command goes over a shell
 	srv.Shell = shellOnPath(fakeSuDir(t))
 	h := routedGateway(t, a, srv, "demo")
+	h.TerminalSu = true
+	if h, err = a.store.Update(h); err != nil {
+		t.Fatal(err)
+	}
 	if savePw != "" {
 		if err := a.kc.Set(keychain.HostElevate(h.ID), []byte(savePw)); err != nil {
 			t.Fatal(err)
@@ -131,9 +143,13 @@ func runMCPCommand(t *testing.T, a *App, id, command string, asRoot bool) (mcpRu
 	return out, nil
 }
 
-// denyAsUser fails with a permission error unless it runs as root: the
-// shape "auto" recognises and retries.
-const denyAsUser = `if [ "$(id -u)" = 0 ]; then echo root-ok; else echo 'opswright: Permission denied' >&2; exit 1; fi`
+// denyAsUser is read-only and fails with a permission error unless it runs
+// as root: the shape "auto" recognises and runs again.
+const denyAsUser = "ls /root"
+
+// changeAsUser is a command that changes the server, denied as the login
+// user: "auto" never runs it a second time, as root, on its own.
+const changeAsUser = "apt install nginx"
 
 func TestMCPElevateOnRunsEveryCommandAsRoot(t *testing.T) {
 	a, _ := newTestApp(t)
@@ -184,10 +200,62 @@ func TestMCPAutoElevatesWhenTheCommandIsDenied(t *testing.T) {
 	if err != nil || !out.AsRoot || out.ExitCode != 0 || !strings.Contains(out.Output, "root-ok") || !strings.Contains(out.Output, "ran again as root") {
 		t.Fatalf("auto: %+v %v", out, err)
 	}
+	// The attempt that was denied is in the log before the root run, so it
+	// shows the command ran twice and why.
+	recs, err := audit.New(a.p.DataDir).Read(audit.Filter{Host: h.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var denied, root int
+	for _, rec := range recs {
+		switch {
+		case rec.Verdict == "retried-as-root":
+			denied++
+			if rec.AsRoot || rec.ExitCode == nil || *rec.ExitCode == 0 {
+				t.Fatalf("the denied attempt: %+v", rec)
+			}
+		case rec.AsRoot && rec.ExitCode != nil:
+			root++
+		}
+	}
+	if denied != 1 || root != 1 {
+		t.Fatalf("audit %+v", recs)
+	}
 	// A command that is not denied is not elevated.
 	out, err = runMCPCommand(t, a, id, "id -u", false)
 	if err != nil || out.AsRoot || strings.TrimSpace(out.Output) != "1000" {
 		t.Fatalf("auto leaves the login user's commands alone: %+v %v", out, err)
+	}
+}
+
+// TestMCPAutoLeavesACommandThatChangesTheServer: a command that can change
+// the server is never run a second time as root on its own, however its
+// failure reads: the agent has to ask for as_root.
+func TestMCPAutoLeavesACommandThatChangesTheServer(t *testing.T) {
+	a, _ := newTestApp(t)
+	h := elevateHost(t, a, "rootpw")
+	defer func() { a.stopMCP(); a.waitMCP() }()
+	id, err := connectMCPElevate(t, a, h, "auto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := runMCPCommand(t, a, id, changeAsUser, false)
+	if err != nil || out.AsRoot || out.ExitCode != 100 || !strings.Contains(out.Output, "was not run again as root") {
+		t.Fatalf("auto retried a command that changes the server: %+v %v", out, err)
+	}
+	recs, err := audit.New(a.p.DataDir).Read(audit.Filter{Host: h.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, rec := range recs {
+		if rec.Verdict == "retried-as-root" || rec.AsRoot {
+			t.Fatalf("the command ran as root: %+v", recs)
+		}
+	}
+	// Asking for it is what runs it as root.
+	out, err = runMCPCommand(t, a, id, changeAsUser, true)
+	if err != nil || !out.AsRoot {
+		t.Fatalf("as_root: %+v %v", out, err)
 	}
 }
 
