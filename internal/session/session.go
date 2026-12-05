@@ -86,12 +86,15 @@ type Options struct {
 	// take its time, and run commands on client, which is nil for a local
 	// shell.
 	Start func(ctx context.Context, client *ssh.Client) string
-	// Elevate, when set, is typed before the cd to Dir, and its password
-	// is answered: the shell and its startup commands run as root. A
-	// shell that is not elevated at all goes on as the login user's; one
-	// whose command was typed and did not make it root gets nothing typed
+	// Elevate, when set, is asked for as each shell starts, and what it
+	// gives is typed before the cd to Dir, its password answered: the
+	// shell and its startup commands run as root. It is asked for every
+	// time, so that a secret store unlocked, or an elevation turned on,
+	// since the session was made takes effect on the next shell. nil, or
+	// a nil answer, leaves the shell as the login user's; one whose
+	// command was typed and did not make it root gets nothing typed
 	// behind it.
-	Elevate *Elevate
+	Elevate func() *Elevate
 }
 
 // Status is a session's state, for the UI.
@@ -630,9 +633,11 @@ func (s *Session) startShell(client *ssh.Client) (*ssh.Session, io.WriteCloser, 
 	}
 	out := &termWriter{s: s}
 	var elevate *elevateAsk
-	if e := s.opts.Elevate; e != nil && e.Command != "" {
-		elevate = newElevateAsk(e)
-		out.elevate = elevate
+	if ask := s.opts.Elevate; ask != nil {
+		if e := ask(); e != nil && e.Command != "" {
+			elevate = newElevateAsk(e)
+			out.elevate = elevate
+		}
 	}
 	shell.Stdout = out
 	shell.Stderr = out

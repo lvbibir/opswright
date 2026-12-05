@@ -183,7 +183,7 @@ func TestElevateProbe(t *testing.T) {
 				Failed:   reasons.add,
 			}
 			s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()},
-				Options{Elevate: raised}, 80, 24)
+				Options{Elevate: func() *Elevate { return raised }}, 80, 24)
 			defer s.Close()
 			s.Start()
 			waitState(t, s, Connected)
@@ -218,10 +218,12 @@ func TestElevateFailureTypesNothingBehindIt(t *testing.T) {
 		Options{
 			Dir:   "/srv",
 			Start: func(context.Context, *ssh.Client) string { return "first" },
-			Elevate: &Elevate{
-				Command: "su -", Prompt: "Never: ",
-				Password: func() []byte { return []byte("s3cret") },
-				Failed:   reasons.add,
+			Elevate: func() *Elevate {
+				return &Elevate{
+					Command: "su -", Prompt: "Never: ",
+					Password: func() []byte { return []byte("s3cret") },
+					Failed:   reasons.add,
+				}
 			},
 		}, 80, 24)
 	defer s.Close()
@@ -247,10 +249,12 @@ func TestElevateWithoutAPasswordEntersDir(t *testing.T) {
 		Options{
 			Dir:   "/srv",
 			Start: func(context.Context, *ssh.Client) string { return "first" },
-			Elevate: &Elevate{
-				Command: "su -", Prompt: "Password: ",
-				Password: func() []byte { return nil },
-				Failed:   reasons.add,
+			Elevate: func() *Elevate {
+				return &Elevate{
+					Command: "su -", Prompt: "Password: ",
+					Password: func() []byte { return nil },
+					Failed:   reasons.add,
+				}
 			},
 		}, 80, 24)
 	defer s.Close()
@@ -275,10 +279,12 @@ func TestElevateEntersDirAsRoot(t *testing.T) {
 		Options{
 			Dir:   "/srv",
 			Start: func(context.Context, *ssh.Client) string { return "first" },
-			Elevate: &Elevate{
-				Command: "su -", Prompt: "Password: ", Probe: true,
-				Password: func() []byte { return []byte("s3cret") },
-				Failed:   reasons.add,
+			Elevate: func() *Elevate {
+				return &Elevate{
+					Command: "su -", Prompt: "Password: ", Probe: true,
+					Password: func() []byte { return []byte("s3cret") },
+					Failed:   reasons.add,
+				}
 			},
 		}, 80, 24)
 	defer s.Close()
@@ -287,6 +293,37 @@ func TestElevateEntersDirAsRoot(t *testing.T) {
 	waitText(t, s, "you said: first")
 	if got := reasons.all(); len(got) != 0 {
 		t.Fatalf("reasons %v", got)
+	}
+}
+
+// TestElevateAskedAsTheShellStarts: the elevation is asked for as a shell
+// starts, not when the session is made, so that a store unlocked since
+// takes effect; a nil answer leaves the shell the login user's.
+func TestElevateAskedAsTheShellStarts(t *testing.T) {
+	srv := server(t)
+	srv.Shell = suShell("s3cret", &fakeProbe{}, "su")
+	var mu sync.Mutex
+	asked := 0
+	s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()},
+		Options{Elevate: func() *Elevate {
+			mu.Lock()
+			defer mu.Unlock()
+			asked++
+			return nil // the store was locked when this shell started
+		}}, 80, 24)
+	defer s.Close()
+	if asked != 0 {
+		t.Fatal("the elevation was asked for before the session started")
+	}
+	s.Start()
+	waitState(t, s, Connected)
+	waitFor(t, "the shell's answer", func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return asked == 1
+	})
+	if text := s.Term.ScreenText(); strings.Contains(text, "su -") {
+		t.Fatalf("su was typed for a nil answer:\n%s", text)
 	}
 }
 

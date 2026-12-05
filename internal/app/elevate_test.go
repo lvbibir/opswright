@@ -9,6 +9,7 @@ import (
 
 	"github.com/lvbibir/opswright/internal/assets"
 	"github.com/lvbibir/opswright/internal/keychain"
+	"github.com/lvbibir/opswright/internal/session"
 	"github.com/lvbibir/opswright/internal/sshtest"
 	"golang.org/x/crypto/ssh"
 )
@@ -113,6 +114,41 @@ func TestElevateTyped(t *testing.T) {
 	tt.Frame()
 	if got := log.lines(); !equal(got, want) {
 		t.Fatalf("typed again: %q", got)
+	}
+}
+
+// TestElevateAfterUnlock: a terminal whose pane was made while the store
+// was locked becomes root once the store is unlocked: the elevation is
+// asked for as the shell starts, not when the pane is made.
+func TestElevateAfterUnlock(t *testing.T) {
+	log := &suShellLog{}
+	srv := startMetricSrv(t, func(ssh.Channel, string) int { return 1 })
+	srv.Shell = log.shell("rootpw")
+	a, tt, _ := newLockedTestApp(t)
+	setMasterPassword(t, a, tt, "correct horse")
+	h := addHost(t, a, srv, "box", "secret")
+	a.known.Add(srv.Addr, srv.HostKey.PublicKey())
+	if err := a.kc.Set(keychain.HostElevate(h.ID), []byte("rootpw")); err != nil {
+		t.Fatal(err)
+	}
+	h.TerminalSu = true
+	if _, err := a.Store().Update(h); err != nil {
+		t.Fatal(err)
+	}
+	a.LockApp()
+	id, err := a.Connect(h.ID, openAt{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := a.conns[id]
+	if !c.waitingSecrets || c.s.Status().State != session.Idle {
+		t.Fatalf("the terminal started while the store was locked: %+v", c.s.Status())
+	}
+	unlockApp(t, a, tt, "correct horse")
+	a.startConn(c)
+	waitFor(t, tt, "root", func() bool { return strings.Contains(c.s.Term.ScreenText(), "root#") })
+	if got := log.lines(); len(got) == 0 || got[0] != "password" {
+		t.Fatalf("typed %q", got)
 	}
 }
 

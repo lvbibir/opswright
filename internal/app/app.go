@@ -1158,7 +1158,9 @@ func (a *App) makeConn(hostID string, kind layout.Kind, link int) (*conn, error)
 		case isStream(h):
 		default:
 			c.start = &shellStart{dir: h.TerminalDir, startup: h.Startup}
-			opts.Elevate = a.elevateOptions(h)
+			// Asked for as each shell starts, not here: a pane made while
+			// the store is locked elevates once it is unlocked.
+			opts.Elevate = func() *session.Elevate { return a.elevateOptions(h) }
 		}
 		if c.start != nil {
 			opts.Start = a.shellStartCmd(c)
