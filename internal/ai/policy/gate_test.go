@@ -722,3 +722,36 @@ func TestGateAuditFailures(t *testing.T) {
 		}
 	})
 }
+
+// TestGateSaysRootToTheReviewerAndTheAudit: an action that runs as root
+// says so to the review model and in the audit record even where the action
+// itself carries no flag and the grade did not change: a line typed into a
+// terminal that is root's.
+func TestGateSaysRootToTheReviewerAndTheAudit(t *testing.T) {
+	aud := &memAudit{}
+	rev := &scriptReview{raw: `{"decision":"ask","reason":"not asked for"}`}
+	g := NewGate(GateConfig{
+		Engine:   NewRootEngine(func() bool { return true }),
+		Mode:     func() Mode { return ModeReview },
+		Scope:    Scope{Home: "/home/user"},
+		Prompter: &scriptPrompt{},
+		Reviewer: rev,
+		Auditor:  aud,
+	})
+	act := Action{Where: Remote, Tool: "terminal_send", Command: "systemctl restart nginx"}
+	v, err := g.Authorize(context.Background(), act, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v.Risk != RiskMedium || !v.Root {
+		t.Fatalf("verdict %+v", v)
+	}
+	in := rev.input()
+	if !in.Root || !strings.Contains(BuildReviewPrompt(in), "privilege: runs as root") {
+		t.Fatalf("the review model was not told: %+v", in)
+	}
+	recs := aud.list()
+	if len(recs) == 0 || !recs[0].AsRoot {
+		t.Fatalf("the audit does not say it runs as root: %+v", recs)
+	}
+}

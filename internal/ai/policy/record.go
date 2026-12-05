@@ -28,8 +28,9 @@ type AuditRecord struct {
 	Verdict      string    `json:"verdict"`
 	Decider      string    `json:"decider"`
 	ReviewReason string    `json:"review_reason"`
-	// AsRoot is set when the command ran as root: run_command with as_root,
-	// set by its caller (Action.Root).
+	// AsRoot is set when the command ran as root: the grade says so, for
+	// run_command with as_root and for a line typed into a terminal that
+	// is root's alike.
 	AsRoot      bool  `json:"as_root,omitempty"`
 	ExitCode    *int  `json:"exit_code"`
 	DurationMS  int64 `json:"duration_ms"`
@@ -190,7 +191,7 @@ func RecordOf(meta Meta, a Action, v Verdict, diff string) AuditRecord {
 		Verdict:      verdict,
 		Decider:      decider,
 		ReviewReason: Redact(v.ReviewReason),
-		AsRoot:       a.Root,
+		AsRoot:       v.Root,
 	}
 }
 

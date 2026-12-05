@@ -91,6 +91,7 @@ type ToolCard struct {
 	Name     string
 	Category string
 	Risk     string
+	Root     bool // the action runs as root
 	Command  string
 	Path     string
 	Dir      string
@@ -442,6 +443,7 @@ func (s *Session) execOne(ctx context.Context, call llm.ToolCall, emit func(Even
 		Name:     call.Name,
 		Category: string(verdict.Category),
 		Risk:     riskName(verdict.Risk),
+		Root:     verdict.Root,
 		Command:  act.Command,
 		Path:     act.Path,
 		Dir:      act.Dir,

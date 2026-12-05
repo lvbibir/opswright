@@ -667,6 +667,7 @@
   "aiRiskHigh": "高",
   "aiRiskCritical": "严重",
   "aiRiskUnknown": "未知",
+  "aiAsRoot": "以 root 运行",
   "aiCategoryRead": "读取",
   "aiCategorySensitiveRead": "敏感读取",
   "aiCategoryLowWrite": "低风险写入",

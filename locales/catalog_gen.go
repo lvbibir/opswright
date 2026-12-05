@@ -6766,6 +6766,16 @@ func (msgs Messages) AiRiskUnknown() string {
 	return Catalog.Format(msgs.locale, "aiRiskUnknown", nil)
 }
 
+// AiAsRoot says "Runs as root"
+// in the language the app shows.
+func AiAsRoot() string { return In(i18n.Locale()).AiAsRoot() }
+
+// AiAsRoot says "Runs as root"
+// in the language of msgs.
+func (msgs Messages) AiAsRoot() string {
+	return Catalog.Format(msgs.locale, "aiAsRoot", nil)
+}
+
 // AiCategoryRead says "Read"
 // in the language the app shows.
 func AiCategoryRead() string { return In(i18n.Locale()).AiCategoryRead() }

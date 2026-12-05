@@ -307,6 +307,7 @@ func (g *gate) reviewInput(a Action, d Decision, diff string) ReviewInput {
 		Category: d.Category,
 		Risk:     d.Risk,
 		Why:      Redact(d.Why),
+		Root:     d.Root,
 		Where:    where,
 		Dir:      Redact(a.Dir),
 		Command:  Redact(a.Command),

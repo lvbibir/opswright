@@ -23,7 +23,11 @@ func (r rootEngine) Classify(a Action, scope Scope) Grade {
 // asRoot raises g for an action that runs as root, as sudo would make it,
 // never below Medium, with a "permission" category for what was only
 // read. why names where the root came from, for the timeline and audit.
+// It marks the grade as root's whatever the risk already was, so that a
+// Critical command run as root is not shown, reviewed or recorded as an
+// ordinary one.
 func asRoot(g Grade, why string) Grade {
+	g.Root = true
 	if Rank(g.Risk) < Rank(RiskMedium) {
 		g.Risk = RiskMedium
 		if g.Category == "read" || g.Category == "" {

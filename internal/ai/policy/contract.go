@@ -93,6 +93,11 @@ type Grade struct {
 	Risk     Risk
 	Prefix   string // command prefix or directory that "allow similar this session" matches on
 	Why      string // short machine reason, e.g. "rm in pipeline", for the timeline and audit
+	// Root says the action runs as root: run_command with as_root, or a
+	// line typed into a terminal that is root's. It is set whatever the
+	// risk already was, so the confirmation, the review model and the audit
+	// can say so even where the grade itself did not change.
+	Root bool
 }
 
 // Outcome is what happens next.
@@ -165,6 +170,8 @@ type ReviewInput struct {
 	Category Category
 	Risk     Risk
 	Why      string // the local rule that set the risk, e.g. "unlisted command: atop"
+	// Root says the action runs as root.
+	Root     bool
 	Where    Where
 	Dir      string // actual working directory; empty means unknown
 	Command  string

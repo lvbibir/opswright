@@ -37,7 +37,7 @@ func TestRecordOfMapsTheAction(t *testing.T) {
 	meta := Meta{SessionID: "s-1", PaneID: "p-1", Agent: "mcp", Host: "h-1", Now: func() time.Time { return at }}
 	diff := "--- a\n+++ b\n-old\n+new\n+more\n"
 	rec := RecordOf(meta, Action{Where: Remote, Tool: "run_command", Command: "cat $HOME/.netrc", Dir: "/srv", Root: true},
-		Verdict{Decision: Decision{Grade: Grade{Category: "sensitive-read", Risk: RiskMedium}, By: ByNoAsk}, Run: true}, diff)
+		Verdict{Decision: Decision{Grade: Grade{Category: "sensitive-read", Risk: RiskMedium, Root: true}, By: ByNoAsk}, Run: true}, diff)
 
 	if rec.Time != at || rec.SessionID != "s-1" || rec.PaneID != "p-1" || rec.Agent != "mcp" || rec.Host != "h-1" {
 		t.Fatalf("identity: %+v", rec)

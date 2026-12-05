@@ -1133,9 +1133,13 @@ func (a *App) aiApproval(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 		}
 		ui.Row(c.Key("head")).FillWidth().Gap(theme.Space(2)).AlignItems(ui.Center).Children(func() {
 			ui.Icon(c, icons.ModeAsk.SVG).Size(14, 14).Shrink(0).TextColor(tint)
-			title := ui.Text(c, where+" · "+cat+" · "+riskOf(m, pr.Decision.Risk)).FontSize(theme.Footnote).FontWeight(600).Shrink(1).MinWidth(0)
+			title := where + " · " + cat + " · " + riskOf(m, pr.Decision.Risk)
+			if pr.Decision.Root {
+				title += " · " + m.AiAsRoot()
+			}
+			head := ui.Text(c, title).FontSize(theme.Footnote).FontWeight(600).Shrink(1).MinWidth(0)
 			if pr.Decision.Red {
-				title.TextColor(tok.Danger)
+				head.TextColor(tok.Danger)
 			}
 		})
 		if pr.Action.Command != "" {

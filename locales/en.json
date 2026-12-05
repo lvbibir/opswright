@@ -667,6 +667,7 @@
   "aiRiskHigh": "High",
   "aiRiskCritical": "Critical",
   "aiRiskUnknown": "Unknown",
+  "aiAsRoot": "Runs as root",
   "aiCategoryRead": "Read",
   "aiCategorySensitiveRead": "Sensitive read",
   "aiCategoryLowWrite": "Low write",

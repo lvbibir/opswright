@@ -93,6 +93,9 @@ func toolStatus(m locales.Messages, card agent.ToolCard, tok theme.Tokens) (stri
 func (a *App) toolDetails(c *ui.Context, cn *conn, card agent.ToolCard, tok theme.Tokens, m locales.Messages) {
 	ui.Row(c).Padding(theme.Space(1), theme.Space(2)).Gap(theme.Space(2)).FillWidth().AlignItems(ui.Center).Children(func() {
 		ui.Text(c, riskText(m, card.Risk)).FontSize(theme.Caption).TextColor(riskTint(tok, card.Risk))
+		if card.Root {
+			ui.Text(c, m.AiAsRoot()).FontSize(theme.Caption).TextColor(tok.Danger).SingleLine().Shrink(0)
+		}
 		ui.Spacer(c)
 		if card.Command != "" {
 			a.codeActions(c, cn, card.Command, true, false, m)
