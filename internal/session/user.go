@@ -25,9 +25,10 @@ type TermUser struct {
 // than its shell.
 func (u TermUser) Switched() bool { return u.UID != u.LoginUID }
 
-// Root reports a terminal that runs as root: one switched to root, or one
-// that logged in as root, which needs no switch to be root's.
-func (u TermUser) Root() bool { return u.LoginUID == 0 || u.UID == 0 }
+// Root reports a terminal whose foreground runs as root: what is typed
+// there runs as root. A terminal that logged in as root and switched down
+// to another user is not root's.
+func (u TermUser) Root() bool { return u.UID == 0 }
 
 // userBody prints the effective uids of the shell tagged tag and of the
 // foreground process group of its terminal (the leader, read from

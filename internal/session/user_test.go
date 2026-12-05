@@ -76,6 +76,11 @@ func TestParseUser(t *testing.T) {
 	if u, err := parseUser("0 0 root root"); err != nil || u.Switched() || !u.Root() {
 		t.Fatalf("a root login: %+v %v", u, err)
 	}
+	// One that logged in as root and switched down to another user is that
+	// user's: what is typed there runs as that user.
+	if u, err := parseUser("0 1000 root app"); err != nil || !u.Switched() || u.Root() {
+		t.Fatalf("root switched down: %+v %v", u, err)
+	}
 	if u, err := parseUser("1000 1000 demo demo"); err != nil || u.Root() {
 		t.Fatalf("a plain login: %+v %v", u, err)
 	}
