@@ -11,9 +11,9 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// composeExec plays a server with Docker and Compose: the two containers
-// of the project "shop", the project's listing, and its compose file. It
-// keeps the commands it was asked for.
+// composeExec plays a server with Docker and Compose: the containers of
+// the two projects "shop" and "blog", their listing, and the compose
+// file of the first. It keeps the commands it was asked for.
 type composeExec struct {
 	mu      sync.Mutex
 	actions []string
@@ -31,8 +31,9 @@ func (d *composeExec) run(ch ssh.Channel, cmd string) int {
 		io.WriteString(ch, `@V 27.1.0
 @D docker
 @C
-{"ID":"c0ffee000001","Names":"shop-web-1","Image":"nginx:1.27","State":"running","Status":"Up 2 hours","Ports":"0.0.0.0:80->80/tcp","RunningFor":"2 hours ago","Labels":"com.docker.compose.project=shop,com.docker.compose.service=web,com.docker.compose.project.config_files=/srv/shop/docker-compose.yml"}
+{"ID":"c0ffee000001","Names":"shop-web-1","Image":"nginx:1.27","State":"running","Status":"Up 2 hours","Ports":"0.0.0.0:80->80/tcp, [::]:80->80/tcp, 443->443/tcp, 8080->8080/tcp","RunningFor":"2 hours ago","Labels":"com.docker.compose.project=shop,com.docker.compose.service=web,com.docker.compose.project.config_files=/srv/shop/docker-compose.yml"}
 {"ID":"c0ffee000002","Names":"shop-db-1","Image":"postgres:16","State":"exited","Status":"Exited (0) 3 days ago","Ports":"","RunningFor":"3 days ago","Labels":"com.docker.compose.project=shop,com.docker.compose.service=db,com.docker.compose.project.config_files=/srv/shop/docker-compose.yml"}
+{"ID":"c0ffee000003","Names":"blog-web-1","Image":"nginx:1.27","State":"running","Status":"Up 5 minutes","Ports":"0.0.0.0:3000->3000/tcp, [::]:3000->3000/tcp","RunningFor":"5 minutes ago","Labels":"com.docker.compose.project=blog,com.docker.compose.service=web,com.docker.compose.project.config_files=/srv/blog/compose.yaml"}
 @I
 {"ID":"sha256:5ca1ab1e0000","Repository":"nginx","Tag":"1.27","Size":"187MB","CreatedSince":"3 weeks ago"}
 `)
@@ -40,7 +41,8 @@ func (d *composeExec) run(ch ssh.Channel, cmd string) int {
 		io.WriteString(ch, "@S\n@L\n")
 	case strings.Contains(cmd, "compose ls -a --format json"):
 		io.WriteString(ch, `@P
-[{"Name":"shop","Status":"running(1), exited(1)","ConfigFiles":"/srv/shop/docker-compose.yml"}]
+[{"Name":"shop","Status":"running(1), exited(1)","ConfigFiles":"/srv/shop/docker-compose.yml"},
+{"Name":"blog","Status":"running(1)","ConfigFiles":"/srv/blog/compose.yaml"}]
 `)
 	default:
 		d.mu.Lock()
@@ -78,13 +80,13 @@ func TestDockerCompose(t *testing.T) {
 	mustClick(t, tt, "Docker")
 	tt.Frame()
 	waitFor(t, tt, "the projects", func() bool {
-		return a.docker.composeRead && len(a.docker.info.Containers) == 2
+		return a.docker.composeRead && len(a.docker.info.Containers) == 3
 	})
 	groups := session.ComposeGroups(a.docker.compose, a.docker.info.Containers)
-	if len(groups) != 1 {
+	if len(groups) != 2 {
 		t.Fatalf("projects %+v", groups)
 	}
-	p := groups[0]
+	p := groups[1]
 	if p.Name != "shop" || len(p.Containers) != 2 || p.Running() != 1 {
 		t.Fatalf("project %+v", p)
 	}
@@ -92,29 +94,37 @@ func TestDockerCompose(t *testing.T) {
 		t.Errorf("config files %q", p.ConfigFiles)
 	}
 	// A view of its own, beside the containers and the images.
-	mustClick(t, tt, "Compose (1)")
+	mustClick(t, tt, "Compose (2)")
 	tt.Frame()
 	if a.docker.view != 1 {
 		t.Fatalf("the Compose view did not open (view %d)", a.docker.view)
 	}
-	// Folded away at first: the view shows the project, not its
+	// Folded away at first: the view shows the projects, not their
 	// containers, and says how many of them run.
 	if len(a.docker.composeOpen) != 0 {
 		t.Errorf("a project shows its containers before it is opened: %v", a.docker.composeOpen)
 	}
-	for _, s := range []string{"Name", "Status", "Config file", "shop", "Partly running (1/2)", "/srv/shop/docker-compose.yml"} {
+	for _, s := range []string{"Name", "Status", "Config file", "shop", "Partly running (1/2)", "/srv/shop/docker-compose.yml",
+		"blog", "All running (1/1)", "/srv/blog/compose.yaml"} {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
 		}
 	}
+	// Both projects open at once: their rows share one parent, so each
+	// container row has a key of its own (the Tester panics on two
+	// elements under one parent given one key).
 	mustClick(t, tt, "shop")
+	mustClick(t, tt, "blog")
 	tt.Frame()
-	if !a.docker.composeOpen["shop"] {
-		t.Fatal("the click did not open the project")
+	if !a.docker.composeOpen["shop"] || !a.docker.composeOpen["blog"] {
+		t.Fatalf("the clicks did not open the projects: %v", a.docker.composeOpen)
 	}
-	// Its containers say the same three things of a container: its
-	// service and name, how it runs, and the image it was made from.
-	for _, s := range []string{"web", "shop-web-1", "Running", "nginx:1.27", "db", "shop-db-1", "Exited", "postgres:16"} {
+	// A container says the same three things of itself: its service and
+	// name, how it runs, and the ports it publishes, as the containers
+	// list shows them: the first two in capsules, and one counting the
+	// rest.
+	for _, s := range []string{"web", "shop-web-1", "Running", "80->80/tcp", "443->443/tcp", "+1", "db", "shop-db-1", "Exited",
+		"blog-web-1", "3000->3000/tcp"} {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
 		}

@@ -457,19 +457,62 @@ func dockerNumber(s string) (float64, string, bool) {
 	return f, s[n:], err == nil
 }
 
-// dockerPortsShort is docker's ports line as the list shows it: a port
+// dockerPortPrefixes are the interfaces docker prints a published port
+// on, which say nothing of the port itself: 0.0.0.0 and [::] are every
+// interface, and older dockers print ::: for the IPv6 one.
+var dockerPortPrefixes = []string{"0.0.0.0:", "[::]:", ":::"}
+
+// dockerPortList is docker's ports line as the lists show it: a port
 // published on every interface is 443->443/tcp, not the 0.0.0.0:443->443/tcp
-// and :::443->443/tcp docker prints for IPv4 and IPv6 alike. The details
-// sheet shows docker's own line.
-func dockerPortsShort(ports string) string {
+// and [::]:443->443/tcp docker prints for IPv4 and IPv6 alike, and each of
+// them is said once. The details sheet shows docker's own line.
+func dockerPortList(ports string) []string {
 	var out []string
 	for _, p := range strings.Split(ports, ",") {
-		p = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(p), "0.0.0.0:"), ":::")
+		p = strings.TrimSpace(p)
+		for _, prefix := range dockerPortPrefixes {
+			p = strings.TrimPrefix(p, prefix)
+		}
 		if p != "" && !slices.Contains(out, p) {
 			out = append(out, p)
 		}
 	}
-	return strings.Join(out, ", ")
+	return out
+}
+
+// dockerPortsShort is dockerPortList as one line, for the width and the
+// order of the ports column.
+func dockerPortsShort(ports string) string {
+	return strings.Join(dockerPortList(ports), ", ")
+}
+
+// dockerPortsShown is how many of a container's ports the lists show as
+// capsules; the others are counted in one more.
+const dockerPortsShown = 2
+
+// dockerPortPills is the ports a container publishes, each in a capsule
+// of its own, and a capsule counting those left out when it has more
+// than the lists show; the dash for a container that publishes none. The
+// containers list and the compose view show the same ports this way.
+func dockerPortPills(c *ui.Context, m locales.Messages, tok theme.Tokens, ports string) {
+	list := dockerPortList(ports)
+	if len(list) == 0 {
+		ui.Text(c, m.MetricsDash()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+		return
+	}
+	pill := func(text string, tint ui.Color) {
+		ui.Box(c).Padding(1, 6).Radius(theme.Capsule).Background(tint.Alpha(0.12)).Shrink(0).Children(func() {
+			ui.Text(c, text).FontSize(theme.Caption).TextColor(tint).SingleLine()
+		})
+	}
+	ui.Row(c).Gap(4).AlignItems(ui.Center).MinWidth(0).Tooltip(ports).Children(func() {
+		for _, p := range list[:min(len(list), dockerPortsShown)] {
+			pill(p, tok.Accent)
+		}
+		if n := len(list) - dockerPortsShown; n > 0 {
+			pill("+"+strconv.Itoa(n), tok.TextMuted)
+		}
+	})
 }
 
 // ctrRow is a container as the list shows it: what docker ps said of it,
@@ -511,6 +554,9 @@ func ctrColumns(c *ui.Context, m locales.Messages, rows []ctrRow, sorted string)
 		}
 	}
 	widths[0] += 7 + 6 // the state dot and the gap before the name
+	// The ports are capsules: the two shown and the one counting the rest
+	// take their padding, and a gap between each, on top of their text.
+	widths[5] += (dockerPortsShown+1)*th.Space(3) + dockerPortsShown*th.Space(1)
 	pad := 2 * th.Space(2.5)
 	cols := make([]ui.TableColumn, len(titles))
 	for i, t := range titles {
@@ -607,7 +653,7 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 			case 4:
 				ui.Text(c, rows[row].mem).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(rows[row].mem)
 			case 5:
-				ui.Text(c, rows[row].ports).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(ct.Ports)
+				dockerPortPills(c, m, tok, ct.Ports)
 			}
 		})
 		a.contextMenu(cell, func() []menuEntry { return a.containerEntries(m, r, ct.ID) })

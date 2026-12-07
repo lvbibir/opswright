@@ -141,7 +141,7 @@ func (a *App) composeEntries(m locales.Messages, r session.Runner, p session.Com
 // three columns: the project's name, how it runs and the compose files
 // it was started with. A project opens into the containers of its own,
 // which say the same three things of a container: its name, how it runs
-// and the image it was made from. groups is what the panel counted.
+// and the ports it publishes. groups is what the panel counted.
 func (a *App) composeView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, groups []session.ComposeProject) {
 	d := a.docker
 	if d.composeOpen == nil {
@@ -242,8 +242,8 @@ func (a *App) composeProject(c *ui.Context, m locales.Messages, tok theme.Tokens
 	if !open {
 		return
 	}
-	for i, ct := range p.Containers {
-		a.composeContainer(c, m, tok, r, ct, i)
+	for _, ct := range p.Containers {
+		a.composeContainer(c, m, tok, r, ct)
 	}
 }
 
@@ -268,11 +268,14 @@ func composeProjectStatus(c *ui.Context, m locales.Messages, tok theme.Tokens, p
 }
 
 // composeContainer is a container of the project above it: its service
-// and name, how it runs with what it uses while it runs, and the image
-// it was made from.
-func (a *App) composeContainer(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, ct session.Container, i int) {
+// and name, how it runs with what it uses while it runs, and the ports
+// it publishes, as the containers list shows them. It is keyed by its
+// own ID: the rows of every project share one parent, so an index would
+// give the n-th row of each project the same element, and one hover them
+// all.
+func (a *App) composeContainer(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, ct session.Container) {
 	d := a.docker
-	row := ui.Row(c.Key(i)).Gap(theme.Space(3)).FillWidth().AlignItems(ui.Center).Padding(6, 8).Radius(theme.RadiusSmall).Children(func() {
+	row := ui.Row(c.Key("ctr:"+ct.ID)).Gap(theme.Space(3)).FillWidth().AlignItems(ui.Center).Padding(6, 8).Radius(theme.RadiusSmall).Children(func() {
 		ui.Row(c).Width(composeNameWidth).Shrink(0).Gap(6).AlignItems(ui.Center).PaddingStart(theme.Space(6)).Children(func() {
 			if svc := ct.ComposeService(); svc != "" {
 				ui.Box(c).Padding(1, 6).Radius(theme.Capsule).Background(tok.Fill).Shrink(0).Children(func() {
@@ -288,7 +291,7 @@ func (a *App) composeContainer(c *ui.Context, m locales.Messages, tok theme.Toke
 					TextColor(tok.TextMuted).Shrink(1).MinWidth(0).SingleLine()
 			}
 		})
-		ui.Text(c, ct.Image).FontSize(theme.Footnote).TextColor(tok.TextMuted).Grow(1).Shrink(1).MinWidth(0).SingleLine().Tooltip(ct.Image)
+		dockerPortPills(c, m, tok, ct.Ports)
 	})
 	if row.Hovered() {
 		row.Background(tok.Hover)
@@ -358,7 +361,7 @@ func (a *App) composeConfigView(c *ui.Context, m locales.Messages, tok theme.Tok
 						panelNote(c, tok, m.DockerComposeNoConfig())
 					}
 					for i, f := range d.cfgFiles {
-						ui.Column(c.Key(i)).Gap(4).FillWidth().Children(func() {
+						ui.Column(c.Key("cfg:" + strconv.Itoa(i))).Gap(4).FillWidth().Children(func() {
 							ui.Text(c, f.Path).Font(fam).FontSize(theme.Caption).FontWeight(600).TextColor(tok.TextMuted).Selectable()
 							if f.Err != "" {
 								ui.Text(c, m.DockerComposeReadFailed(f.Path, f.Err)).FontSize(theme.Footnote).TextColor(tok.Warning)

@@ -107,7 +107,7 @@ func TestDockerPanel(t *testing.T) {
 		t.Fatal("the window did not open on the focused session")
 	}
 	waitFor(t, tt, "the containers", func() bool { return tt.HasText("web") && tt.HasText("db") })
-	for _, s := range []string{"Containers (2)", "Images (1)", "nginx:1.27", "Up 2 hours", "Select a container to manage it."} {
+	for _, s := range []string{"Containers (2)", "Images (1)", "nginx:1.27", "Up 2 hours", "80->80/tcp", "Select a container to manage it."} {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
 		}
@@ -231,6 +231,7 @@ func TestDockerCells(t *testing.T) {
 	for _, c := range []struct{ ports, want string }{
 		{"0.0.0.0:443->443/tcp", "443->443/tcp"},
 		{"0.0.0.0:443->443/tcp, :::443->443/tcp", "443->443/tcp"},
+		{"0.0.0.0:8000->8000/tcp, [::]:8000->8000/tcp", "8000->8000/tcp"},
 		{"127.0.0.1:8080->80/tcp, 80/tcp", "127.0.0.1:8080->80/tcp, 80/tcp"},
 		{"", ""},
 	} {
