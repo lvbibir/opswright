@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -528,6 +529,19 @@ func (a *App) importGroups() []string {
 	return groups
 }
 
+// importRowGroups are the choices a row's group select offers: no group
+// at all, the saved groups, and the one its own list names when no saved
+// group answers for it. As the host editor's group field, no group is a
+// choice named by the catalog, which the select shows and the row is set
+// back from.
+func (a *App) importRowGroups(m locales.Messages, r *importRow) []string {
+	options := append([]string{m.NoGroup()}, a.importGroups()...)
+	if r.group != "" && !slices.Contains(options, r.group) {
+		options = append(options, r.group)
+	}
+	return options
+}
+
 // importView is the sheet importing a host list. It keeps its place while
 // typing: a click on the window around it does not close it.
 func (a *App) importView(c *ui.Context, m locales.Messages) {
@@ -543,7 +557,7 @@ func (a *App) importView(c *ui.Context, m locales.Messages) {
 		// Shrink and MinHeight let the preview give way when the window is
 		// short, so that the buttons stay on it: a list longer than the
 		// space left scrolls instead of pushing them out.
-		ui.Column(c).Gap(12).Width(820).Shrink(1).MinHeight(0).Children(func() {
+		ui.Column(c).Gap(12).Width(960).Shrink(1).MinHeight(0).Children(func() {
 			// Without a save dialog there is no template to download, and
 			// nothing to say about one.
 			canSave := a.p.SaveFile != nil
@@ -622,9 +636,24 @@ func (a *App) importView(c *ui.Context, m locales.Messages) {
 	}
 }
 
-// importRowView is one row of the preview: what is imported, what it is
-// called, where it is, which credential it logs in with, and what to do
-// when a saved host answers for it.
+// inlineField is a control in a row of fields, behind the label that
+// names it: the field's name from the catalog, with the colon its
+// language writes after one, and the same name for assistive technology.
+// The control is built inside the pair, so that it belongs to it rather
+// than to the row around it.
+func inlineField(c *ui.Context, m locales.Messages, label string, control func() ui.Element) ui.Element {
+	tok := currentTokens(c)
+	return ui.Row(c).Gap(4).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Text(c, label+m.FieldColon()).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine().Shrink(0)
+		control().Label(label)
+	})
+}
+
+// importRowView is one row of the preview. Its first line is everything
+// the row is and decides: whether it is imported, where it is, which
+// group it joins, what to do when a saved host answers for it, what it is
+// called, and which credential it logs in with. Its second line is what
+// the list said about it.
 func (a *App) importRowView(c *ui.Context, m locales.Messages, tok theme.Tokens, actions []string, i int, r *importRow) {
 	key := "imp:" + strconv.Itoa(i)
 	var notes []string
@@ -632,9 +661,6 @@ func (a *App) importRowView(c *ui.Context, m locales.Messages, tok theme.Tokens,
 		if old, ok := a.store.Get(r.conflict); ok {
 			notes = append(notes, m.ImportConflict(old.Label()))
 		}
-	}
-	if r.row.User != "" {
-		notes = append(notes, m.FieldUser()+" "+r.row.User)
 	}
 	if r.row.Gateway != "" {
 		notes = append(notes, m.ImportGateway(r.row.Gateway))
@@ -652,26 +678,51 @@ func (a *App) importRowView(c *ui.Context, m locales.Messages, tok theme.Tokens,
 		notes = append(notes, m.ImportCredMany(strconv.Itoa(r.credMany), r.row.User))
 	}
 	ui.Column(c.Key(key)).Gap(4).Padding(6, 8).Radius(theme.RadiusControl).Border(1, tok.Line).FillWidth().Children(func() {
+		// Every field names itself, so that a row reads without the
+		// labels the sheet has no room for above it. The address comes
+		// first and holds a width of its own, so that the fields after it
+		// line up down the list; what a saved host answers for comes
+		// last, with the space left over sitting before it.
 		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
 			formCheckbox(c.Key(key+":pick"), &r.pick, "").Label(m.ImportPick(r.row.Label())).Disabled(!r.row.OK() || r.needsCred()).Shrink(0)
-			formTextInput(c.Key(key+":name"), &r.name).Label(m.FieldName()).Width(150).Disabled(!r.row.OK())
-			ui.Text(c, r.target()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
-			formCombobox(c.Key(key+":group"), &r.group, a.importGroups()).Label(m.FieldGroup()).Width(130)
+			ui.Text(c, r.target()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().MinWidth(theme.Space(40))
+			inlineField(c, m, m.FieldGroup(), func() ui.Element {
+				// As the host editor's group field: the select holds
+				// its own copy, which the row is set back from, so that
+				// no group can be chosen again.
+				group := r.group
+				if group == "" {
+					group = m.NoGroup()
+				}
+				sel := formSelect(c.Key(key+":group"), &group, a.importRowGroups(m, r)).Width(150)
+				if sel.Changed() {
+					r.group = group
+					if group == m.NoGroup() {
+						r.group = ""
+					}
+				}
+				return sel
+			})
+			inlineField(c, m, m.FieldName(), func() ui.Element {
+				return formTextInput(c.Key(key+":name"), &r.name).Width(150).Disabled(!r.row.OK())
+			})
+			inlineField(c, m, m.ImportCredential(), func() ui.Element {
+				sel := formDisabled(formSelect(c.Key(key+":cred"), &r.credSel, a.importCredChoices(m, r)).Width(180), !r.row.OK())
+				if sel.Changed() {
+					a.importCredChosen(m, r)
+				}
+				return sel
+			})
+			ui.Spacer(c)
 			if r.conflict != "" {
-				formSelect(c.Key(key+":act"), &r.action, actions).Label(m.ImportConflictAction()).Width(140)
+				// A select is never narrower than its own 140; this one is.
+				formSelect(c.Key(key+":act"), &r.action, actions).Label(m.ImportConflictAction()).Width(100).MinWidth(100)
 			}
 		})
-		// The credential gets a line of its own, beside what the row has
-		// to say, so that the address above keeps its room.
-		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-			sel := formDisabled(formSelect(c.Key(key+":cred"), &r.credSel, a.importCredChoices(m, r)).Label(m.ImportCredential()).Width(220), !r.row.OK())
-			if sel.Changed() {
-				a.importCredChosen(m, r)
-			}
-			if len(notes) > 0 {
-				ui.Text(c, strings.Join(notes, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted).Grow(1).Shrink(1).MinWidth(0)
-			}
-		})
+		// What the list said about the row gets a line of its own.
+		if len(notes) > 0 {
+			ui.Text(c, strings.Join(notes, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted).FillWidth()
+		}
 		if r.needsCred() {
 			// The credential it names is not here: the row waits until
 			// the user gives it one.

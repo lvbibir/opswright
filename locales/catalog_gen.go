@@ -504,6 +504,16 @@ func (msgs Messages) FieldGroup() string {
 	return Catalog.Format(msgs.locale, "fieldGroup", nil)
 }
 
+// FieldColon says ":"
+// in the language the app shows.
+func FieldColon() string { return In(i18n.Locale()).FieldColon() }
+
+// FieldColon says ":"
+// in the language of msgs.
+func (msgs Messages) FieldColon() string {
+	return Catalog.Format(msgs.locale, "fieldColon", nil)
+}
+
 // FieldAuth says "Authentication"
 // in the language the app shows.
 func FieldAuth() string { return In(i18n.Locale()).FieldAuth() }

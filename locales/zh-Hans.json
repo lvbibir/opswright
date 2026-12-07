@@ -47,6 +47,7 @@
   "fieldPort": "端口",
   "fieldUser": "用户名",
   "fieldGroup": "分组",
+  "fieldColon": "：",
   "fieldAuth": "认证方式",
   "authPassword": "密码",
   "authKey": "私钥",

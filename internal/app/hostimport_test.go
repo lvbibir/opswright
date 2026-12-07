@@ -745,3 +745,52 @@ func TestExportCredential(t *testing.T) {
 		t.Fatalf("credential %+v %v", back, ok)
 	}
 }
+
+// TestImportRowGroups: a row's group select offers no group at all, the
+// saved groups, and the group its own list names when no saved group
+// answers for it; a row that names none is offered nothing more.
+func TestImportRowGroups(t *testing.T) {
+	a, _ := newTestApp(t)
+	if err := a.store.AddGroup("prod"); err != nil {
+		t.Fatal(err)
+	}
+	saved := a.importGroups()
+	if !slices.Contains(saved, "prod") {
+		t.Fatalf("saved groups %q", saved)
+	}
+	for _, tc := range []struct {
+		name, group string
+		// extra is what the row adds to the saved groups.
+		extra string
+	}{
+		{name: "a saved group", group: "prod"},
+		{name: "a group of its own", group: "dmz", extra: "dmz"},
+		{name: "none", group: ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got := a.importRowGroups(en, &importRow{group: tc.group})
+			// No group is the first choice, then the saved groups.
+			if len(got) == 0 || got[0] != en.NoGroup() {
+				t.Fatalf("groups %q, want no group first", got)
+			}
+			want := 1 + len(saved)
+			if tc.extra != "" {
+				want++
+			}
+			if len(got) != want {
+				t.Fatalf("groups %q, want %d of them", got, want)
+			}
+			for _, g := range saved {
+				if !slices.Contains(got, g) {
+					t.Errorf("groups %q lost the saved %q", got, g)
+				}
+			}
+			if tc.extra != "" && !slices.Contains(got, tc.extra) {
+				t.Errorf("groups %q lost the row's own %q", got, tc.extra)
+			}
+			if tc.extra == "" && slices.Contains(got, "") {
+				t.Errorf("groups %q offer an empty one", got)
+			}
+		})
+	}
+}

@@ -47,6 +47,7 @@
   "fieldPort": "Port",
   "fieldUser": "Username",
   "fieldGroup": "Group",
+  "fieldColon": ":",
   "fieldAuth": "Authentication",
   "authPassword": "Password",
   "authKey": "Private key",
