@@ -229,7 +229,7 @@ func TestComposeUsageText(t *testing.T) {
 
 // TestComposeFilesShort: the compose files of a project are shown as the
 // directory they share and their names, and as their paths when they are
-// not all in one directory.
+// not all in one directory or have no directory at all.
 func TestComposeFilesShort(t *testing.T) {
 	for _, c := range []struct {
 		files []string
@@ -239,6 +239,7 @@ func TestComposeFilesShort(t *testing.T) {
 		{[]string{"/srv/shop/docker-compose.yml"}, "/srv/shop · docker-compose.yml"},
 		{[]string{"/srv/shop/compose.yml", "/srv/shop/override.yml"}, "/srv/shop · compose.yml, override.yml"},
 		{[]string{"/srv/shop/compose.yml", "/srv/other/override.yml"}, "/srv/shop/compose.yml, /srv/other/override.yml"},
+		{[]string{"compose.yml", "override.yml"}, "compose.yml, override.yml"},
 	} {
 		if got := composeFilesShort(c.files); got != c.want {
 			t.Errorf("composeFilesShort(%q) = %q, want %q", c.files, got, c.want)

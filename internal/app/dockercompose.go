@@ -249,12 +249,15 @@ func composeUsageText(p session.ComposeProject, stats map[string]session.Contain
 // composeFilesShort is the compose files of a project as one short
 // line: the directory they share and their names
 // ("/srv/shop · compose.yml, override.yml"), or the paths themselves
-// when they are not all in one directory.
+// when they are not all in one directory, or have no directory at all.
 func composeFilesShort(files []string) string {
 	if len(files) == 0 {
 		return ""
 	}
 	dir := path.Dir(files[0])
+	if dir == "." {
+		return strings.Join(files, ", ")
+	}
 	names := make([]string, 0, len(files))
 	for _, f := range files {
 		if path.Dir(f) != dir {
