@@ -147,9 +147,8 @@ func kindIcon(k layout.Kind, on bool) *icons.Icon {
 		return icons.InfoOn
 	case k == layout.HostInfo:
 		return icons.Info
-	case k == layout.Docker && on:
-		return icons.DockerOn
 	case k == layout.Docker:
+		// The whale has no "-fill" variant, so it stays as it is.
 		return icons.Docker
 	case on:
 		return icons.TerminalOn

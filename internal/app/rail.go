@@ -120,7 +120,7 @@ func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string)
 		b = IconButton{Icon: icons.Folder, On: icons.FolderOn, Label: label, Active: files, Toggle: true, Disabled: !files && !remoteOnly(cn)}
 		do = a.ToggleFiles
 	case "docker":
-		tool(layout.Docker, icons.Docker, icons.DockerOn, m.DockerManager())
+		tool(layout.Docker, icons.Docker, nil, m.DockerManager())
 	case "ai":
 		ai := a.tabPane(t, layout.AI) != nil
 		label := m.OpenAIRight()

@@ -17,10 +17,12 @@ Archive SHA-256:
 6ea13a2dece7ca953c0315b1e93348660c02bb235706275d215be69f09d98efb
 
 Opswright bundles 73 selected icons as 74 unchanged original SVG files,
-including the upstream toml_light.svg variant; SHA256SUMS records each
-vendored asset. Other themes share the same original SVG where upstream
-has no light variant. The selection and basename associations are local
-Opswright code, not the complete upstream VS Code association manifest.
+including the upstream toml_light.svg variant, plus one more unchanged copy
+of docker.svg under internal/icons/svg, which the Docker tool draws as its
+icon; SHA256SUMS records each vendored asset. Other themes share the same
+original SVG where upstream has no light variant. The selection and basename
+associations are local Opswright code, not the complete upstream VS Code
+association manifest.
 No JavaScript, npm dependency, icon font, or network download is used at runtime.
 
 The upstream package README credits these icon sources:

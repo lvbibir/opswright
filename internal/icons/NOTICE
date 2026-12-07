@@ -5,3 +5,14 @@ Version 2.0 (see LICENSE). They are included unmodified.
 
 Remix Icon changed its license to the "Remix Icon License v1.0" from
 v4.9.0 (January 2026). Opswright pins v4.8.0, the last Apache-2.0 release.
+
+One exception: svg/docker.svg is not Remix Icon's, which has no whale in
+v4.8.0. It is the unchanged docker.svg of Material Icon Theme v5.40.0
+(https://github.com/material-extensions/vscode-material-icon-theme),
+Copyright (c) 2025 Material Extensions, licensed under the MIT License.
+It is the same file as internal/fileicons/svg/docker.svg, the artwork the
+file panel shows for a Dockerfile; its license, provenance and checksum
+are in resources/licenses/material-icon-theme (LICENSE-MIT, NOTICE,
+SHA256SUMS). ui.Icon draws it in the text's color, not in its own blue.
+The Docker whale is a trademark of Docker, Inc., used here only to name
+the Docker tool.

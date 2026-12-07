@@ -10,6 +10,12 @@
 // while the settings show, a favorite host, the active tab's kind). To add
 // one, copy icons/<Category>/<name>.svg from the Remix Icon v4.8.0 tag into
 // svg/ unchanged, and add a variable below with its file name.
+//
+// The one icon that is not Remix Icon's is Docker: Remix Icon v4.8.0 has
+// no whale, so it is the unchanged Material Icon Theme v5.40.0 docker.svg
+// (MIT; see NOTICE), the same artwork the file panel already shows for a
+// Dockerfile. ui.Icon draws the coverage of an SVG, whatever its colors,
+// so it takes the text's color like every other icon here.
 package icons
 
 import (
@@ -146,8 +152,9 @@ var (
 	More        = load("more-line")
 	Usage       = load("bar-chart-horizontal-line")
 	UsageOn     = load("bar-chart-horizontal-fill")
-	Docker      = load("ship-2-line")
-	DockerOn    = load("ship-2-fill")
+	// Docker is the whale, which has no "-fill" variant: the active state
+	// keeps the same icon.
+	Docker      = load("docker")
 	OpenInTab   = load("window-line")
 	AppWindow   = OpenInTab
 	Duplicate   = WinRestore
