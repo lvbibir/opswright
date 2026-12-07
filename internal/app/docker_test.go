@@ -177,7 +177,7 @@ func TestDockerPanel(t *testing.T) {
 		t.Errorf("row %d still chosen", a.docker.ctrSel)
 	}
 
-	a.docker.view = 1
+	a.docker.view = 2
 	tt.Frame()
 	if !tt.HasText("187MB") || !tt.HasText("3 weeks ago") {
 		t.Fatalf("images: %q", tt.Texts())

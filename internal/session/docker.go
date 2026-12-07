@@ -53,6 +53,31 @@ type Container struct {
 	Status  string `json:"Status"`
 	Ports   string `json:"Ports"`
 	Created string `json:"RunningFor"`
+	// Labels is the container's labels as docker ps joins them:
+	// "key=value" pairs separated by commas.
+	Labels string `json:"Labels"`
+}
+
+// labelRe finds where each label of a docker ps Labels line begins: a
+// name and its "=", at the start of the line or after a comma. A value
+// holding commas of its own (the config files of a compose project) ends
+// where the next label's name begins.
+var labelRe = regexp.MustCompile(`(?:^|,)([A-Za-z0-9][A-Za-z0-9_.-]*)=`)
+
+// Label is the value of the container's label name, "" when it has none.
+func (c Container) Label(name string) string {
+	ms := labelRe.FindAllStringSubmatchIndex(c.Labels, -1)
+	for i, m := range ms {
+		if c.Labels[m[2]:m[3]] != name {
+			continue
+		}
+		end := len(c.Labels)
+		if i+1 < len(ms) {
+			end = ms[i+1][0]
+		}
+		return strings.TrimSpace(c.Labels[m[1]:end])
+	}
+	return ""
 }
 
 // Running reports whether the container runs (paused or not).
@@ -129,23 +154,30 @@ func ParseDockerList(out []byte) (DockerInfo, error) {
 // its stderr in the error of a failure. The args are checked references
 // (DockerRefOK), which hold no quote.
 func runDocker(ctx context.Context, r Runner, script string, args ...string) ([]byte, error) {
-	var out, errb bytes.Buffer
-	err := r.Run(ctx, script, args, &out, &errb)
-	code := ExitStatus(err)
+	out, code, err := runScript(ctx, r, script, args...)
 	switch code {
 	case 127:
 		return nil, ErrNoDocker
 	case 77:
 		return nil, ErrDockerDenied
 	}
-	// A command that ran and failed says why in its own words; one that
-	// never ran (no status) leaves the error for the caller to read.
+	return out, err
+}
+
+// runScript runs script under sh, args its $1 …: its stdout, its exit
+// status (-1 when it has none) and the error of a failure. A command that
+// ran and failed says why in its own words, from its stderr; one that
+// never ran leaves the error for the caller to read.
+func runScript(ctx context.Context, r Runner, script string, args ...string) ([]byte, int, error) {
+	var out, errb bytes.Buffer
+	err := r.Run(ctx, script, args, &out, &errb)
+	code := ExitStatus(err)
 	if code >= 0 {
 		if msg := strings.TrimSpace(errb.String()); msg != "" {
-			return nil, errors.New(lastLine(msg))
+			return nil, code, errors.New(lastLine(msg))
 		}
 	}
-	return out.Bytes(), err
+	return out.Bytes(), code, err
 }
 
 func lastLine(s string) string {

@@ -10202,6 +10202,248 @@ func (msgs Messages) DockerImageUnused() string {
 	return Catalog.Format(msgs.locale, "dockerImageUnused", nil)
 }
 
+// DockerComposeProjects says "Compose ({count})"
+// in the language the app shows.
+func DockerComposeProjects(count string) string {
+	return In(i18n.Locale()).DockerComposeProjects(count)
+}
+
+// DockerComposeProjects says "Compose ({count})"
+// in the language of msgs.
+func (msgs Messages) DockerComposeProjects(count string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeProjects", map[string]any{"count": count})
+}
+
+// DockerComposeRunning says "Status"
+// in the language the app shows.
+func DockerComposeRunning() string { return In(i18n.Locale()).DockerComposeRunning() }
+
+// DockerComposeRunning says "Status"
+// in the language of msgs.
+func (msgs Messages) DockerComposeRunning() string {
+	return Catalog.Format(msgs.locale, "dockerComposeRunning", nil)
+}
+
+// DockerComposeConfig says "Config file"
+// in the language the app shows.
+func DockerComposeConfig() string { return In(i18n.Locale()).DockerComposeConfig() }
+
+// DockerComposeConfig says "Config file"
+// in the language of msgs.
+func (msgs Messages) DockerComposeConfig() string {
+	return Catalog.Format(msgs.locale, "dockerComposeConfig", nil)
+}
+
+// DockerComposeAllRunning says "All running ({running}/{total})"
+// in the language the app shows.
+func DockerComposeAllRunning(running string, total string) string {
+	return In(i18n.Locale()).DockerComposeAllRunning(running, total)
+}
+
+// DockerComposeAllRunning says "All running ({running}/{total})"
+// in the language of msgs.
+func (msgs Messages) DockerComposeAllRunning(running string, total string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeAllRunning", map[string]any{"running": running, "total": total})
+}
+
+// DockerComposeSomeRunning says "Partly running ({running}/{total})"
+// in the language the app shows.
+func DockerComposeSomeRunning(running string, total string) string {
+	return In(i18n.Locale()).DockerComposeSomeRunning(running, total)
+}
+
+// DockerComposeSomeRunning says "Partly running ({running}/{total})"
+// in the language of msgs.
+func (msgs Messages) DockerComposeSomeRunning(running string, total string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeSomeRunning", map[string]any{"running": running, "total": total})
+}
+
+// DockerComposeNoneRunning says "None running ({running}/{total})"
+// in the language the app shows.
+func DockerComposeNoneRunning(running string, total string) string {
+	return In(i18n.Locale()).DockerComposeNoneRunning(running, total)
+}
+
+// DockerComposeNoneRunning says "None running ({running}/{total})"
+// in the language of msgs.
+func (msgs Messages) DockerComposeNoneRunning(running string, total string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeNoneRunning", map[string]any{"running": running, "total": total})
+}
+
+// DockerStateRunning says "Running"
+// in the language the app shows.
+func DockerStateRunning() string { return In(i18n.Locale()).DockerStateRunning() }
+
+// DockerStateRunning says "Running"
+// in the language of msgs.
+func (msgs Messages) DockerStateRunning() string {
+	return Catalog.Format(msgs.locale, "dockerStateRunning", nil)
+}
+
+// DockerStatePaused says "Paused"
+// in the language the app shows.
+func DockerStatePaused() string { return In(i18n.Locale()).DockerStatePaused() }
+
+// DockerStatePaused says "Paused"
+// in the language of msgs.
+func (msgs Messages) DockerStatePaused() string {
+	return Catalog.Format(msgs.locale, "dockerStatePaused", nil)
+}
+
+// DockerStateRestarting says "Restarting"
+// in the language the app shows.
+func DockerStateRestarting() string { return In(i18n.Locale()).DockerStateRestarting() }
+
+// DockerStateRestarting says "Restarting"
+// in the language of msgs.
+func (msgs Messages) DockerStateRestarting() string {
+	return Catalog.Format(msgs.locale, "dockerStateRestarting", nil)
+}
+
+// DockerStateCreated says "Created"
+// in the language the app shows.
+func DockerStateCreated() string { return In(i18n.Locale()).DockerStateCreated() }
+
+// DockerStateCreated says "Created"
+// in the language of msgs.
+func (msgs Messages) DockerStateCreated() string {
+	return Catalog.Format(msgs.locale, "dockerStateCreated", nil)
+}
+
+// DockerStateExited says "Exited"
+// in the language the app shows.
+func DockerStateExited() string { return In(i18n.Locale()).DockerStateExited() }
+
+// DockerStateExited says "Exited"
+// in the language of msgs.
+func (msgs Messages) DockerStateExited() string {
+	return Catalog.Format(msgs.locale, "dockerStateExited", nil)
+}
+
+// DockerStateDead says "Dead"
+// in the language the app shows.
+func DockerStateDead() string { return In(i18n.Locale()).DockerStateDead() }
+
+// DockerStateDead says "Dead"
+// in the language of msgs.
+func (msgs Messages) DockerStateDead() string {
+	return Catalog.Format(msgs.locale, "dockerStateDead", nil)
+}
+
+// DockerComposeNone says "No Compose projects on this server."
+// in the language the app shows.
+func DockerComposeNone() string { return In(i18n.Locale()).DockerComposeNone() }
+
+// DockerComposeNone says "No Compose projects on this server."
+// in the language of msgs.
+func (msgs Messages) DockerComposeNone() string {
+	return Catalog.Format(msgs.locale, "dockerComposeNone", nil)
+}
+
+// DockerComposeViewConfig says "View Config"
+// in the language the app shows.
+func DockerComposeViewConfig() string { return In(i18n.Locale()).DockerComposeViewConfig() }
+
+// DockerComposeViewConfig says "View Config"
+// in the language of msgs.
+func (msgs Messages) DockerComposeViewConfig() string {
+	return Catalog.Format(msgs.locale, "dockerComposeViewConfig", nil)
+}
+
+// DockerComposeDown says "Take Down"
+// in the language the app shows.
+func DockerComposeDown() string { return In(i18n.Locale()).DockerComposeDown() }
+
+// DockerComposeDown says "Take Down"
+// in the language of msgs.
+func (msgs Messages) DockerComposeDown() string {
+	return Catalog.Format(msgs.locale, "dockerComposeDown", nil)
+}
+
+// DockerComposeDownButton says "Take Down Project"
+// in the language the app shows.
+func DockerComposeDownButton() string { return In(i18n.Locale()).DockerComposeDownButton() }
+
+// DockerComposeDownButton says "Take Down Project"
+// in the language of msgs.
+func (msgs Messages) DockerComposeDownButton() string {
+	return Catalog.Format(msgs.locale, "dockerComposeDownButton", nil)
+}
+
+// DockerComposeDownConfirm says "Take down the project “{name}”? Its containers and networks are removed; data in volumes is kept."
+// in the language the app shows.
+func DockerComposeDownConfirm(name string) string {
+	return In(i18n.Locale()).DockerComposeDownConfirm(name)
+}
+
+// DockerComposeDownConfirm says "Take down the project “{name}”? Its containers and networks are removed; data in volumes is kept."
+// in the language of msgs.
+func (msgs Messages) DockerComposeDownConfirm(name string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeDownConfirm", map[string]any{"name": name})
+}
+
+// DockerComposeConfigOf says "Config of {name}"
+// in the language the app shows.
+func DockerComposeConfigOf(name string) string { return In(i18n.Locale()).DockerComposeConfigOf(name) }
+
+// DockerComposeConfigOf says "Config of {name}"
+// in the language of msgs.
+func (msgs Messages) DockerComposeConfigOf(name string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeConfigOf", map[string]any{"name": name})
+}
+
+// DockerComposeConfigNote says "The files this project was started with, read from the server."
+// in the language the app shows.
+func DockerComposeConfigNote() string { return In(i18n.Locale()).DockerComposeConfigNote() }
+
+// DockerComposeConfigNote says "The files this project was started with, read from the server."
+// in the language of msgs.
+func (msgs Messages) DockerComposeConfigNote() string {
+	return Catalog.Format(msgs.locale, "dockerComposeConfigNote", nil)
+}
+
+// DockerComposeNoConfig says "This project lists no configuration file."
+// in the language the app shows.
+func DockerComposeNoConfig() string { return In(i18n.Locale()).DockerComposeNoConfig() }
+
+// DockerComposeNoConfig says "This project lists no configuration file."
+// in the language of msgs.
+func (msgs Messages) DockerComposeNoConfig() string {
+	return Catalog.Format(msgs.locale, "dockerComposeNoConfig", nil)
+}
+
+// DockerComposeTruncated says "The file is longer than what is shown here."
+// in the language the app shows.
+func DockerComposeTruncated() string { return In(i18n.Locale()).DockerComposeTruncated() }
+
+// DockerComposeTruncated says "The file is longer than what is shown here."
+// in the language of msgs.
+func (msgs Messages) DockerComposeTruncated() string {
+	return Catalog.Format(msgs.locale, "dockerComposeTruncated", nil)
+}
+
+// DockerComposeReadFailed says "Could not read {path}: {detail}"
+// in the language the app shows.
+func DockerComposeReadFailed(path string, detail string) string {
+	return In(i18n.Locale()).DockerComposeReadFailed(path, detail)
+}
+
+// DockerComposeReadFailed says "Could not read {path}: {detail}"
+// in the language of msgs.
+func (msgs Messages) DockerComposeReadFailed(path string, detail string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeReadFailed", map[string]any{"path": path, "detail": detail})
+}
+
+// DockerComposeFailed says "Compose failed: {detail}"
+// in the language the app shows.
+func DockerComposeFailed(detail string) string { return In(i18n.Locale()).DockerComposeFailed(detail) }
+
+// DockerComposeFailed says "Compose failed: {detail}"
+// in the language of msgs.
+func (msgs Messages) DockerComposeFailed(detail string) string {
+	return Catalog.Format(msgs.locale, "dockerComposeFailed", map[string]any{"detail": detail})
+}
+
 // StartupCommands says "Startup commands"
 // in the language the app shows.
 func StartupCommands() string { return In(i18n.Locale()).StartupCommands() }

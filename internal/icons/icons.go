@@ -155,6 +155,7 @@ var (
 	// Docker is the whale, which has no "-fill" variant: the active state
 	// keeps the same icon.
 	Docker      = load("docker")
+	Stack       = load("stack-line") // a compose project: the containers it stacks
 	OpenInTab   = load("window-line")
 	AppWindow   = OpenInTab
 	Duplicate   = WinRestore

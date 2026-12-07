@@ -1,0 +1,176 @@
+package app
+
+import (
+	"io"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/lvbibir/opswright/internal/session"
+	"golang.org/x/crypto/ssh"
+)
+
+// composeExec plays a server with Docker and Compose: the two containers
+// of the project "shop", the project's listing, and its compose file. It
+// keeps the commands it was asked for.
+type composeExec struct {
+	mu      sync.Mutex
+	actions []string
+}
+
+func (d *composeExec) run(ch ssh.Channel, cmd string) int {
+	switch {
+	// Reading a compose file needs no docker: it is a command of its own.
+	case strings.Contains(cmd, "head -c"):
+		io.WriteString(ch, "services:\n  web:\n    image: nginx:1.27\n")
+		return 0
+	case !strings.Contains(cmd, "command -v docker"):
+		return 1
+	case strings.Contains(cmd, "ps -a --no-trunc"):
+		io.WriteString(ch, `@V 27.1.0
+@D docker
+@C
+{"ID":"c0ffee000001","Names":"shop-web-1","Image":"nginx:1.27","State":"running","Status":"Up 2 hours","Ports":"0.0.0.0:80->80/tcp","RunningFor":"2 hours ago","Labels":"com.docker.compose.project=shop,com.docker.compose.service=web,com.docker.compose.project.config_files=/srv/shop/docker-compose.yml"}
+{"ID":"c0ffee000002","Names":"shop-db-1","Image":"postgres:16","State":"exited","Status":"Exited (0) 3 days ago","Ports":"","RunningFor":"3 days ago","Labels":"com.docker.compose.project=shop,com.docker.compose.service=db,com.docker.compose.project.config_files=/srv/shop/docker-compose.yml"}
+@I
+{"ID":"sha256:5ca1ab1e0000","Repository":"nginx","Tag":"1.27","Size":"187MB","CreatedSince":"3 weeks ago"}
+`)
+	case strings.Contains(cmd, "HostConfig.Memory"):
+		io.WriteString(ch, "@S\n@L\n")
+	case strings.Contains(cmd, "compose ls -a --format json"):
+		io.WriteString(ch, `@P
+[{"Name":"shop","Status":"running(1), exited(1)","ConfigFiles":"/srv/shop/docker-compose.yml"}]
+`)
+	default:
+		d.mu.Lock()
+		d.actions = append(d.actions, cmd)
+		d.mu.Unlock()
+	}
+	return 0
+}
+
+// composed reports whether the action verb ran on the project name,
+// with the compose file it was started with.
+func (d *composeExec) composed(verb, name, file string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, c := range d.actions {
+		if strings.Contains(c, `compose -p "$name" "$@" `+verb) &&
+			strings.Contains(c, "-- "+session.ShellQuote(name)) && strings.Contains(c, session.ShellQuote(file)) {
+			return true
+		}
+	}
+	return false
+}
+
+// TestDockerCompose: the Compose view, beside the containers and the
+// images, lists the projects of the host with the containers of their
+// own, folded away until they are opened; a right click on a project
+// offers its configuration, which is read from the server, and what can
+// be done to the whole project, taking it down being asked about first.
+func TestDockerCompose(t *testing.T) {
+	ex := &composeExec{}
+	srv := startMetricSrv(t, ex.run)
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 900)
+	connected(t, a, tt, srv)
+	mustClick(t, tt, "Docker")
+	tt.Frame()
+	waitFor(t, tt, "the projects", func() bool {
+		return a.docker.composeRead && len(a.docker.info.Containers) == 2
+	})
+	groups := session.ComposeGroups(a.docker.compose, a.docker.info.Containers)
+	if len(groups) != 1 {
+		t.Fatalf("projects %+v", groups)
+	}
+	p := groups[0]
+	if p.Name != "shop" || len(p.Containers) != 2 || p.Running() != 1 {
+		t.Fatalf("project %+v", p)
+	}
+	if !slices.Equal(p.ConfigFiles, []string{"/srv/shop/docker-compose.yml"}) {
+		t.Errorf("config files %q", p.ConfigFiles)
+	}
+	// A view of its own, beside the containers and the images.
+	mustClick(t, tt, "Compose (1)")
+	tt.Frame()
+	if a.docker.view != 1 {
+		t.Fatalf("the Compose view did not open (view %d)", a.docker.view)
+	}
+	// Folded away at first: the view shows the project, not its
+	// containers, and says how many of them run.
+	if len(a.docker.composeOpen) != 0 {
+		t.Errorf("a project shows its containers before it is opened: %v", a.docker.composeOpen)
+	}
+	for _, s := range []string{"Name", "Status", "Config file", "shop", "Partly running (1/2)", "/srv/shop/docker-compose.yml"} {
+		if !tt.HasText(s) {
+			t.Errorf("missing %q: %q", s, tt.Texts())
+		}
+	}
+	mustClick(t, tt, "shop")
+	tt.Frame()
+	if !a.docker.composeOpen["shop"] {
+		t.Fatal("the click did not open the project")
+	}
+	// Its containers say the same three things of a container: its
+	// service and name, how it runs, and the image it was made from.
+	for _, s := range []string{"web", "shop-web-1", "Running", "nginx:1.27", "db", "shop-db-1", "Exited", "postgres:16"} {
+		if !tt.HasText(s) {
+			t.Errorf("missing %q: %q", s, tt.Texts())
+		}
+	}
+
+	if err := tt.RightClick("shop"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	want := []string{"View Config", "-", "Start", "Stop", "Restart", "-", "Take Down"}
+	if got := menuOf(a); !slices.Equal(got, want) {
+		t.Fatalf("menu %q, want %q", got, want)
+	}
+	if err := chooseMenu(a, tt, "View Config"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "the configuration", func() bool { return a.docker.cfgOpen && !a.docker.cfgBusy })
+	if a.docker.cfgName != "shop" || len(a.docker.cfgFiles) != 1 {
+		t.Fatalf("configuration %+v", a.docker.cfgFiles)
+	}
+	if f := a.docker.cfgFiles[0]; f.Path != "/srv/shop/docker-compose.yml" || !strings.Contains(f.Text, "image: nginx:1.27") || f.Err != "" {
+		t.Errorf("file %+v", f)
+	}
+	a.docker.cfgOpen = false
+	tt.Frame()
+
+	// The whole project is started at once, from the files it was started
+	// with.
+	if err := tt.RightClick("shop"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := chooseMenu(a, tt, "Start"); err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, tt, "up", func() bool { return ex.composed("up -d", "shop", "/srv/shop/docker-compose.yml") })
+	waitFor(t, tt, "done", func() bool { return a.docker.composeBusy == "" })
+
+	// Taking a project down removes its containers, so it is asked about.
+	if err := tt.RightClick("shop"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if err := chooseMenu(a, tt, "Take Down"); err != nil {
+		t.Fatal(err)
+	}
+	if !a.docker.confirm || a.docker.confirmDown != "shop" {
+		t.Fatalf("taking down was not asked about (%v, %q)", a.docker.confirm, a.docker.confirmDown)
+	}
+	if !tt.HasText("Take down the project “shop”?") {
+		t.Fatalf("no confirmation: %q", tt.Texts())
+	}
+	if ex.composed("down", "shop", "/srv/shop/docker-compose.yml") {
+		t.Error("the project was taken down before it was confirmed")
+	}
+	mustClick(t, tt, "Take Down Project")
+	waitFor(t, tt, "down", func() bool { return ex.composed("down", "shop", "/srv/shop/docker-compose.yml") })
+	waitFor(t, tt, "done", func() bool { return a.docker.composeBusy == "" && a.docker.confirmDown == "" })
+}

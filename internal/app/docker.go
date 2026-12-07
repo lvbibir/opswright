@@ -87,6 +87,26 @@ type dockerState struct {
 	imgRead    bool
 	imgRunning bool
 	imgErr     error
+	// The compose projects of the same host, `docker compose ls` read of
+	// its own and joined with the containers' labels when drawn.
+	compose        []session.ComposeProject
+	composeRead    bool
+	composeRunning bool
+	composeAt      time.Time
+	composeErr     error
+	// composeOpen are the projects whose containers show, none at first;
+	// composeBusy is the project being acted on, "" for none.
+	composeOpen map[string]bool
+	composeBusy string
+	// The sheet of the configuration files of the project cfgName.
+	cfgOpen  bool
+	cfgName  string
+	cfgFiles []session.ComposeFile
+	cfgBusy  bool
+	// The taking down asked about: the project and the compose files it
+	// was started with.
+	confirmDown      string
+	confirmDownFiles []string
 }
 
 // dockerErrText is a failure of the window in words.
@@ -112,6 +132,9 @@ func (a *App) readDocker(c *ui.Context, src *conn, r session.Runner, now bool) {
 		d.ctrSel, d.imgSel = -1, -1
 		d.detailOpen, d.detailRunning = false, false
 		d.imgOpen, d.imgRunning = false, false
+		d.compose, d.composeRead, d.composeRunning, d.composeAt, d.composeErr = nil, false, false, time.Time{}, nil
+		d.composeOpen, d.composeBusy = nil, ""
+		d.cfgOpen, d.confirmDown, d.confirmDownFiles = false, "", nil
 	}
 	if d.running {
 		return
@@ -247,6 +270,7 @@ func (a *App) dockerState() *dockerState {
 // close shuts the window and the sheets over it.
 func (d *dockerState) close() {
 	d.open, d.detailOpen, d.imgOpen, d.logsOpen, d.confirm = false, false, false, false, false
+	d.cfgOpen, d.confirmDown, d.confirmDownFiles = false, "", nil
 }
 
 // ToggleDocker opens the Docker window on the focused session's host, or
@@ -305,6 +329,7 @@ func (a *App) dockerWindow(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 	a.dockerDetailView(c, m, tok, r)
 	a.dockerConfirm(c, m, r)
 	a.dockerLogsView(c, m, tok, r)
+	a.composeConfigView(c, m, tok)
 }
 
 // dockerPanel is what the Docker window shows of the session cn: its
@@ -317,11 +342,16 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, c
 	}
 	d.host = src.host.ID
 	a.readDocker(c, src, r, false)
-	if d.view == 0 {
-		a.readDockerStats(c, r, false) // only the containers show them
+	a.readCompose(c, r, false) // its own view shows them, and counts them
+	if d.view != 2 {
+		a.readDockerStats(c, r, false) // the containers and the compose view show them
 	}
+	groups := session.ComposeGroups(d.compose, d.info.Containers)
 	ui.Row(c.Key("dockertools")).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
-		formSegmented(c.Key("dockerview"), &d.view, false, m.DockerContainers(strconv.Itoa(len(d.info.Containers))), m.DockerImages(strconv.Itoa(len(d.info.Images)))).
+		formSegmented(c.Key("dockerview"), &d.view, false,
+			m.DockerContainers(strconv.Itoa(len(d.info.Containers))),
+			m.DockerComposeProjects(strconv.Itoa(len(groups))),
+			m.DockerImages(strconv.Itoa(len(d.info.Images)))).
 			Label(m.DockerManager()).Grow(1)
 		if d.running {
 			ui.Spinner(c)
@@ -330,6 +360,7 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, c
 			d.err = nil
 			a.readDocker(c, src, r, true)
 			a.readDockerStats(c, r, true)
+			a.readCompose(c, r, true)
 		}
 	})
 	switch {
@@ -349,9 +380,12 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, c
 		})
 		return
 	}
-	if d.view == 0 {
+	switch d.view {
+	case 0:
 		a.containersView(c, m, tok, r)
-	} else {
+	case 1:
+		a.composeView(c, m, tok, r, groups)
+	default:
 		a.imagesView(c, m, tok, r)
 	}
 }
@@ -720,10 +754,23 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, r 
 	}
 }
 
-// dockerConfirm asks before a container or an image is removed.
+// dockerConfirm asks before a container or an image is removed, or a
+// compose project is taken down.
 func (a *App) dockerConfirm(c *ui.Context, m locales.Messages, r session.Runner) {
 	d := a.docker
 	if !d.confirm {
+		return
+	}
+	if d.confirmDown != "" {
+		// Taking a project down removes its containers and networks, so
+		// it is asked about first, as removing a container is.
+		down := ui.AlertDialog(c, &d.confirm, m.DockerComposeDown(), m.DockerComposeDownConfirm(d.confirmDown), m.Cancel(), m.DockerComposeDownButton()) == 1
+		if down {
+			a.composeDo(r, session.ComposeDown, d.confirmDown, d.confirmDownFiles)
+		}
+		if down || !d.confirm {
+			d.confirmDown, d.confirmDownFiles = "", nil
+		}
 		return
 	}
 	title, msg, action := m.DockerRemove(), m.DockerRemoveConfirm(a.dockerName(d.confirmRef)), session.DockerRemove
