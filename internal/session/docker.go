@@ -237,14 +237,19 @@ $D top "$1" -eo pid,user,pcpu,pmem,etime,args 2>/dev/null || $D top "$1" 2>/dev/
 exit 0`
 
 // ContainerStats is a running container's resource use, as docker stats
-// words it.
+// words it, and the memory it was given.
 type ContainerStats struct {
+	ID       string `json:"ID"`
 	CPU      string `json:"CPUPerc"`
 	Mem      string `json:"MemPerc"`
 	MemUsage string `json:"MemUsage"`
 	NetIO    string `json:"NetIO"`
 	BlockIO  string `json:"BlockIO"`
 	PIDs     string `json:"PIDs"`
+	// MemLimit is the memory the container was given, in bytes, 0 when it
+	// has no limit of its own: docker stats then shows the host's memory
+	// as its limit.
+	MemLimit int64
 }
 
 // Percent is a docker stats percentage ("12.5%") as a number, -1 when
@@ -255,6 +260,58 @@ func Percent(s string) float64 {
 		return -1
 	}
 	return f
+}
+
+// dockerStatsScript prints the resource use of the running containers
+// (@S, one JSON object a line) and the memory each of them was given
+// (@L, its ID and HostConfig.Memory, 0 for none). It is a command of its
+// own, and not a part of the list script: docker stats samples every
+// container and fails on its own, so a listing must not wait for it.
+// Like the list, it asks for the IDs untruncated, so the two agree on
+// them. The limits are a second command, which may fail on its own: the
+// readings stand without them.
+const dockerStatsScript = dockerPrelude + `echo @S
+$D stats --no-stream --no-trunc --format "{{json .}}"
+echo @L
+$D inspect --type container --format "{{.Id}} {{.HostConfig.Memory}}" $($D ps -q) 2>/dev/null
+exit 0`
+
+// ParseDockerStats reads the output of the stats script: the readings
+// by container ID.
+func ParseDockerStats(out []byte) map[string]ContainerStats {
+	parts, _ := dockerSections(out, "@S", "@L")
+	limits := map[string]int64{}
+	for line := range strings.Lines(parts["@L"]) {
+		id, limit, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if n, err := strconv.ParseInt(limit, 10, 64); ok && err == nil {
+			limits[id] = n
+		}
+	}
+	stats := map[string]ContainerStats{}
+	for line := range strings.Lines(parts["@S"]) {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var st ContainerStats
+		if json.Unmarshal([]byte(line), &st) == nil && st.ID != "" {
+			st.MemLimit = limits[st.ID]
+			stats[st.ID] = st
+		}
+	}
+	return stats
+}
+
+// DockerStats reads the resource use of the running containers, by
+// container ID. A container that does not run has none, and so has a
+// server whose docker stats fails: the panel shows no readings rather
+// than stale ones.
+func DockerStats(ctx context.Context, r Runner) map[string]ContainerStats {
+	out, err := runDocker(ctx, r, dockerStatsScript)
+	if err != nil {
+		return nil
+	}
+	return ParseDockerStats(out)
 }
 
 // Mount is a volume or a bind of a container.

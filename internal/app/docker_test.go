@@ -13,8 +13,9 @@ import (
 	"golang.org/x/crypto/ssh"
 )
 
-// dockerExec plays a server with Docker: two containers and an image, and
-// the logs of any container. It keeps the actions it was asked for.
+// dockerExec plays a server with Docker: two containers and an image, the
+// readings of the running one, and the logs of any container. It keeps the
+// actions it was asked for.
 type dockerExec struct {
 	mu      sync.Mutex
 	actions []string
@@ -48,6 +49,15 @@ func (d *dockerExec) run(ch ssh.Channel, cmd string) int {
 `)
 	case strings.Contains(cmd, "logs --tail"):
 		io.WriteString(ch, "listening on :80\n")
+	// The readings and the memory limits are one command, told apart from
+	// the details by what it asks inspect for.
+	case strings.Contains(cmd, "HostConfig.Memory"):
+		io.WriteString(ch, `@S
+{"ID":"c0ffee000001","CPUPerc":"3.50%","MemPerc":"1.20%","MemUsage":"24MiB / 512MiB","NetIO":"1kB / 2kB","BlockIO":"0B / 0B","PIDs":"3"}
+@L
+c0ffee000001 536870912
+c0ffee000002 0
+`)
 	case strings.Contains(cmd, "inspect --type container"):
 		io.WriteString(ch, `@J
 [{"Id":"c0ffee000001","Name":"/web","Path":"nginx","Args":["-g","daemon off;"],"State":{"Status":"running","Pid":42},
@@ -100,6 +110,15 @@ func TestDockerPanel(t *testing.T) {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
 		}
+	}
+	// The CPU and memory columns are docker stats' own reading: the
+	// running container has one, the exited one none.
+	waitFor(t, tt, "the readings", func() bool { _, ok := a.docker.stats["c0ffee000001"]; return ok })
+	if st := a.docker.stats["c0ffee000001"]; st.CPU != "3.50%" || st.MemLimit != 536870912 {
+		t.Errorf("readings %+v", st)
+	}
+	if _, ok := a.docker.stats["c0ffee000002"]; ok {
+		t.Error("an exited container has a reading")
 	}
 
 	if err := tt.RightClick("db"); err != nil {
@@ -188,6 +207,36 @@ func TestDockerPanel(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, "Delete")
 	waitFor(t, tt, "rmi", func() bool { return ex.did("rmi", "sha256:5ca1ab1e0000") })
+}
+
+// TestDockerCells: the words the container list shows for a container's
+// memory and its ports.
+func TestDockerCells(t *testing.T) {
+	for _, c := range []struct {
+		usage string
+		limit int64
+		want  string
+	}{
+		{"24MiB / 15.6GiB", 0, "24MiB"},                     // no limit of its own
+		{"1.944GiB / 512MiB", 536870912, "1.9GiB / 512MiB"}, // its own limit
+		{"7.653GiB / 15.6GiB", 536870912, "7.7GiB / 15.6GiB"},
+		{"24.53MiB / 15.6GiB", 0, "24.5MiB"},
+		{"0B / 15.6GiB", 0, "0B"},
+	} {
+		if got := dockerMem(c.usage, c.limit); got != c.want {
+			t.Errorf("dockerMem(%q, %d) = %q, want %q", c.usage, c.limit, got, c.want)
+		}
+	}
+	for _, c := range []struct{ ports, want string }{
+		{"0.0.0.0:443->443/tcp", "443->443/tcp"},
+		{"0.0.0.0:443->443/tcp, :::443->443/tcp", "443->443/tcp"},
+		{"127.0.0.1:8080->80/tcp, 80/tcp", "127.0.0.1:8080->80/tcp, 80/tcp"},
+		{"", ""},
+	} {
+		if got := dockerPortsShort(c.ports); got != c.want {
+			t.Errorf("dockerPortsShort(%q) = %q, want %q", c.ports, got, c.want)
+		}
+	}
 }
 
 // TestDockerShell: opening a shell in a container opens a terminal on its

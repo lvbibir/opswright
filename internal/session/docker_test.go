@@ -186,6 +186,41 @@ esac`)
 	}
 }
 
+// TestDockerStatsScript runs the stats script on a fake docker: one
+// reading a running container with the memory it was given, and none for
+// a container docker stats did not report.
+func TestDockerStatsScript(t *testing.T) {
+	env := fakeDocker(t, `case "$1" in
+version) echo 27.1.0;;
+stats) echo '{"ID":"c0ffee000001","CPUPerc":"3.50%","MemPerc":"1.20%","MemUsage":"24MiB / 512MiB","NetIO":"1kB / 2kB","BlockIO":"0B / 0B","PIDs":"3"}'
+    echo '{"ID":"c0ffee000002","CPUPerc":"0.00%","MemPerc":"0.50%","MemUsage":"8MiB / 15.6GiB","NetIO":"0B / 0B","BlockIO":"0B / 0B","PIDs":"1"}';;
+ps) echo c0ffee000001; echo c0ffee000002;;
+inspect) echo "c0ffee000001 536870912"; echo "c0ffee000002 0";;
+esac`)
+	cmd := exec.Command("sh", "-c", dockerStatsScript)
+	cmd.Env = env
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	stats := ParseDockerStats(out)
+	if len(stats) != 2 {
+		t.Fatalf("%+v", stats)
+	}
+	if st := stats["c0ffee000001"]; st.CPU != "3.50%" || st.MemUsage != "24MiB / 512MiB" || st.MemLimit != 536870912 {
+		t.Errorf("web %+v", st)
+	}
+	if st := stats["c0ffee000002"]; Percent(st.Mem) != 0.5 || st.MemLimit != 0 {
+		t.Errorf("db %+v", st)
+	}
+	if _, ok := stats["deadbeef0000"]; ok {
+		t.Error("a container docker stats did not report has a reading")
+	}
+	if got := ParseDockerStats([]byte("Error: something went wrong\n")); len(got) != 0 {
+		t.Errorf("output without a reading: %+v", got)
+	}
+}
+
 // TestDockerImageScript runs the image script on a fake docker: the
 // image's inspect, its build steps and the containers made from it.
 func TestDockerImageScript(t *testing.T) {

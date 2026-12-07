@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -39,6 +40,12 @@ type dockerState struct {
 	info                session.DockerInfo
 	read                bool
 	err                 error
+	// stats is what docker stats read of the running containers, by
+	// container ID: a reading of its own, which the list does not wait
+	// for and which is nil while it fails.
+	stats        map[string]session.ContainerStats
+	statsRunning bool
+	statsAt      time.Time
 	// view is the segment shown: 0 the containers, 1 the images.
 	view int
 	// host is the host the panel reads, kept for opening a shell in a
@@ -96,6 +103,7 @@ func (a *App) readDocker(c *ui.Context, src *conn, r session.Runner, now bool) {
 		d.gen++
 		d.conn, d.connects, d.running, d.at = src.id, connects, false, time.Time{}
 		d.info, d.read, d.err, d.busy = session.DockerInfo{}, false, nil, ""
+		d.stats, d.statsRunning, d.statsAt = nil, false, time.Time{}
 		d.ctrSel, d.imgSel = -1, -1
 		d.detailOpen, d.detailRunning = false, false
 		d.imgOpen, d.imgRunning = false, false
@@ -124,6 +132,33 @@ func (a *App) readDocker(c *ui.Context, src *conn, r session.Runner, now bool) {
 			if err == nil {
 				d.info, d.read = info, true
 			}
+		})
+	}()
+}
+
+// readDockerStats reads the running containers' resource use when it is
+// time. It is a reading of its own: the list shows without it, and a
+// server whose docker stats fails shows none.
+func (a *App) readDockerStats(c *ui.Context, r session.Runner, now bool) {
+	d := a.docker
+	if d.statsRunning {
+		return
+	}
+	if wait := dockerEvery - c.Now().Sub(d.statsAt); !now && !d.statsAt.IsZero() && wait > 0 {
+		c.After(wait)
+		return
+	}
+	d.statsRunning, d.statsAt = true, c.Now()
+	gen := d.gen
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
+		stats := session.DockerStats(ctx, r)
+		cancel()
+		a.post(func() {
+			if d.gen != gen {
+				return
+			}
+			d.statsRunning, d.stats = false, stats
 		})
 	}()
 }
@@ -210,6 +245,9 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	}
 	d.host = src.host.ID
 	a.readDocker(c, src, r, false)
+	if d.view == 0 {
+		a.readDockerStats(c, r, false) // only the containers show them
+	}
 	ui.Row(c.Key("dockertools")).Gap(8).FillWidth().AlignItems(ui.Center).Children(func() {
 		formSegmented(c.Key("dockerview"), &d.view, false, m.DockerContainers(strconv.Itoa(len(d.info.Containers))), m.DockerImages(strconv.Itoa(len(d.info.Images)))).
 			Label(m.DockerManager()).Grow(1)
@@ -219,6 +257,7 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		if (IconButton{Icon: icons.Refresh, Label: m.Refresh(), Disabled: d.running}).Clicked(c, "dockerrefresh") {
 			d.err = nil
 			a.readDocker(c, src, r, true)
+			a.readDockerStats(c, r, true)
 		}
 	})
 	switch {
@@ -262,6 +301,46 @@ func stateTint(tok theme.Tokens, state string) ui.Color {
 	return tok.TextMuted
 }
 
+// dockerMem is the memory a container uses, and the limit it was given
+// when it has one: docker stats shows the host's memory as the limit of
+// a container that has none, which says nothing of the container.
+func dockerMem(usage string, limit int64) string {
+	used, total, ok := strings.Cut(usage, " / ")
+	if limit <= 0 || !ok {
+		return dockerSize(used)
+	}
+	return dockerSize(used) + " / " + dockerSize(total)
+}
+
+// dockerSize is a docker size ("1.944GiB") with at most one decimal.
+func dockerSize(s string) string {
+	s = strings.TrimSpace(s)
+	n := 0
+	for n < len(s) && (s[n] == '.' || s[n] >= '0' && s[n] <= '9') {
+		n++
+	}
+	f, err := strconv.ParseFloat(s[:n], 64)
+	if err != nil {
+		return s
+	}
+	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + s[n:]
+}
+
+// dockerPortsShort is docker's ports line as the list shows it: a port
+// published on every interface is 443->443/tcp, not the 0.0.0.0:443->443/tcp
+// and :::443->443/tcp docker prints for IPv4 and IPv6 alike. The details
+// sheet shows docker's own line.
+func dockerPortsShort(ports string) string {
+	var out []string
+	for _, p := range strings.Split(ports, ",") {
+		p = strings.TrimPrefix(strings.TrimPrefix(strings.TrimSpace(p), "0.0.0.0:"), ":::")
+		if p != "" && !slices.Contains(out, p) {
+			out = append(out, p)
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
 func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	d := a.docker
 	cs := d.info.Containers
@@ -273,13 +352,26 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 		d.ctrSel = -1
 	}
 	d.ctrList.Selected = &d.ctrSel
-	cols := []ui.TableColumn{{Title: m.ColName(), MinWidth: 90}, {Title: m.DockerColImage(), Width: 120}, {Title: m.DockerColStatus(), Width: 120}}
+	cols := []ui.TableColumn{
+		{Title: m.ColName(), MinWidth: 90},
+		{Title: m.DockerColImage(), Width: 120},
+		{Title: m.DockerColStatus(), Width: 120},
+		{Title: m.BarCPU(), Width: 64, Align: ui.End},
+		{Title: m.ColMemory(), Width: 120},
+		{Title: m.DockerPorts(), Width: 140},
+	}
 	tbl := ui.Table(c.Key("containers"), &d.ctrList, cols, len(cs), func(row, col int) {
 		ct := cs[row]
 		muted := tok.TextMuted
 		if d.ctrSel == row {
 			muted = tok.AccentText
 		}
+		// What docker stats read of it: nothing while it does not run.
+		cpu, mem := m.MetricsDash(), m.MetricsDash()
+		if st, ok := d.stats[ct.ID]; ok {
+			cpu, mem = st.CPU, dockerMem(st.MemUsage, st.MemLimit)
+		}
+		ports := orDash(m, dockerPortsShort(ct.Ports))
 		cell := ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
 			switch col {
 			case 0:
@@ -289,6 +381,13 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 				ui.Text(c, ct.Image).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			case 2:
 				ui.Text(c, ct.Status).FontSize(theme.Footnote).TextColor(muted).SingleLine()
+			case 3:
+				ui.Spacer(c)
+				ui.Text(c, cpu).FontSize(theme.Footnote).TextColor(muted).SingleLine()
+			case 4:
+				ui.Text(c, mem).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(mem)
+			case 5:
+				ui.Text(c, ports).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(ct.Ports)
 			}
 		})
 		a.contextMenu(cell, func() []menuEntry { return a.containerEntries(m, r, ct.ID) })
