@@ -839,11 +839,16 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, r 
 		d.imgSel = -1
 	}
 	d.imgList.Selected = &d.imgSel
+	// Every column shares the room left over, so that none of them takes
+	// it all: each is as wide as its content and its share of what is
+	// left, down to a width its longest value still fits in. The image,
+	// the longest of them, is the only one that may be cut short, and its
+	// whole name is in a tooltip.
 	cols := []ui.TableColumn{
-		{Title: m.DockerColImage(), MinWidth: 120},
-		{Title: m.DockerColID(), Width: 110},
-		{Title: m.ColSize(), Width: 72, Align: ui.End},
-		{Title: m.DockerColCreated(), Width: 110},
+		{Title: m.DockerColImage(), MinWidth: 300},
+		{Title: m.DockerColID(), MinWidth: 120},
+		{Title: m.ColSize(), MinWidth: 90},
+		{Title: m.DockerColCreated(), MinWidth: 140},
 	}
 	tbl := ui.Table(c.Key("images"), &d.imgList, cols, len(is), func(row, col int) {
 		im := is[row]
@@ -858,7 +863,6 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, r 
 			case 1:
 				ui.Text(c, shortID(im.ID)).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			case 2:
-				ui.Spacer(c)
 				ui.Text(c, im.Size).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			case 3:
 				ui.Text(c, im.Created).FontSize(theme.Footnote).TextColor(muted).SingleLine()
@@ -910,11 +914,14 @@ func (a *App) volumesView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	if !dockerResourceWait(c, m, tok, d, len(vs), m.DockerNoVolumes()) {
 		return
 	}
+	// The columns share the room left over, as the images table's do. The
+	// name and the mountpoint are the only ones that may be cut short,
+	// and they are whole in a tooltip.
 	cols := []ui.TableColumn{
-		{Title: m.ColName(), MinWidth: 160},
-		{Title: m.DockerColMountpoint(), MinWidth: 220},
-		{Title: m.DockerColDriver(), Width: 100},
-		{Title: m.DockerColScope(), Width: 90},
+		{Title: m.ColName(), MinWidth: 200},
+		{Title: m.DockerColMountpoint(), MinWidth: 260},
+		{Title: m.DockerColDriver(), MinWidth: 100},
+		{Title: m.DockerColScope(), MinWidth: 90},
 	}
 	ui.Table(c.Key("volumes"), &d.volList, cols, len(vs), func(row, col int) {
 		v := vs[row]
@@ -941,12 +948,15 @@ func (a *App) networksView(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 	if !dockerResourceWait(c, m, tok, d, len(ns), m.DockerNoNetworks()) {
 		return
 	}
+	// The columns share the room left over, as the images table's do. The
+	// name is the only one that may be cut short, and it is whole in a
+	// tooltip.
 	cols := []ui.TableColumn{
-		{Title: m.ColName(), MinWidth: 160},
+		{Title: m.ColName(), MinWidth: 200},
 		{Title: m.DockerColSubnet(), MinWidth: 140},
-		{Title: m.DockerColID(), Width: 110},
-		{Title: m.DockerColDriver(), Width: 100},
-		{Title: m.DockerColScope(), Width: 90},
+		{Title: m.DockerColID(), MinWidth: 120},
+		{Title: m.DockerColDriver(), MinWidth: 100},
+		{Title: m.DockerColScope(), MinWidth: 90},
 	}
 	ui.Table(c.Key("networks"), &d.netList, cols, len(ns), func(row, col int) {
 		n := ns[row]
