@@ -90,7 +90,7 @@ func (a *App) dockerDetailView(c *ui.Context, m locales.Messages, tok theme.Toke
 	w, h := c.Size()
 	fam := a.termFamily()
 	sheet(ui.Modal(c, &d.detailOpen, func() {
-		ui.Column(c).Gap(14).Width(min(880, w-theme.Space(20))).Height(min(760, h-theme.Space(24))).Children(func() {
+		ui.Column(c).Gap(14).Width(min(800, w-theme.Space(20))).Height(min(760, h-theme.Space(24))).Children(func() {
 			ui.Row(c).Gap(12).AlignItems(ui.Center).FillWidth().Children(func() {
 				tile(c, icons.Docker, stateTint(tok, ct.State), 36)
 				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {

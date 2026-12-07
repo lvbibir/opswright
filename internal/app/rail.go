@@ -120,7 +120,9 @@ func (a *App) railButton(c *ui.Context, m locales.Messages, cn *conn, id string)
 		b = IconButton{Icon: icons.Folder, On: icons.FolderOn, Label: label, Active: files, Toggle: true, Disabled: !files && !remoteOnly(cn)}
 		do = a.ToggleFiles
 	case "docker":
-		tool(layout.Docker, icons.Docker, nil, m.DockerManager())
+		d := a.dockerState()
+		b = IconButton{Icon: icons.Docker, Label: m.DockerManager(), Active: d.open, Toggle: true}
+		do = a.ToggleDocker
 	case "ai":
 		ai := a.tabPane(t, layout.AI) != nil
 		label := m.OpenAIRight()
@@ -185,18 +187,12 @@ func (a *App) setRailShown(id string, on bool) {
 }
 
 // hostToolPanel is the body of tool pane k on the focused session's host:
-// the monitor and the host's details as cards scrolling, the usage and
-// Docker as tables that scroll themselves.
+// the monitor and the host's details as cards scrolling, the usage as a
+// table that scrolls itself.
 func (a *App) hostToolPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, k layout.Kind) {
-	switch k {
-	case layout.Usage, layout.Docker:
+	if k == layout.Usage {
 		ui.Column(c.Key("panel")).Fill().MinHeight(0).Padding(theme.Space(3)).Gap(theme.Space(2.5)).Children(func() {
-			switch k {
-			case layout.Usage:
-				a.usagePanel(c, m, tok)
-			default:
-				a.dockerPanel(c, m, tok)
-			}
+			a.usagePanel(c, m, tok)
 		})
 		return
 	}

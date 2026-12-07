@@ -59,28 +59,28 @@ func TestRailHide(t *testing.T) {
 		t.Fatal(err)
 	}
 	a.ws.Open(term.item())
-	a.ToggleTool(layout.Docker)
-	entries := a.railEntries(m, "docker")
+	a.ToggleTool(layout.Monitor)
+	entries := a.railEntries(m, "monitor")
 	if got := menuLabels(entries); !slices.Equal(got, []string{m.RailHide(), "-", m.RailCustomize()}) {
 		t.Fatalf("menu %q", got)
 	}
 	entries[0].Do()
-	if a.Settings().RailShown("docker") || !a.toolHere(layout.Docker) {
-		t.Fatalf("hidden %q, docker open %v", a.Settings().RailHidden, a.toolHere(layout.Docker))
+	if a.Settings().RailShown("monitor") || !a.toolHere(layout.Monitor) {
+		t.Fatalf("hidden %q, monitor open %v", a.Settings().RailHidden, a.toolHere(layout.Monitor))
 	}
 	saved, err := settings.Load(filepath.Join(a.p.DataDir, "settings.json"))
-	if err != nil || !slices.Equal(saved.RailHidden, []string{"docker"}) {
+	if err != nil || !slices.Equal(saved.RailHidden, []string{"monitor"}) {
 		t.Fatalf("saved %q %v", saved.RailHidden, err)
 	}
-	a.ToggleTool(layout.Docker)
-	if a.toolHere(layout.Docker) {
+	a.ToggleTool(layout.Monitor)
+	if a.toolHere(layout.Monitor) {
 		t.Fatal("a hidden tool no longer closes")
 	}
-	a.ToggleTool(layout.Docker)
-	if !a.toolHere(layout.Docker) {
+	a.ToggleTool(layout.Monitor)
+	if !a.toolHere(layout.Monitor) {
 		t.Fatal("a hidden tool no longer opens")
 	}
-	a.setRailShown("docker", true)
+	a.setRailShown("monitor", true)
 	if a.Settings().RailHidden != nil {
 		t.Fatalf("shown again %q", a.Settings().RailHidden)
 	}

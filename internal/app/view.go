@@ -122,6 +122,7 @@ func (a *App) View(c *ui.Context) {
 	a.multiSelectView(c, m)
 	a.tabRenameView(c, m)
 	a.snippetSheets(c, m)
+	a.dockerWindow(c, m, tok)
 	a.credView(c, m)
 	a.proxyView(c, m)
 	a.gatewayView(c, m)

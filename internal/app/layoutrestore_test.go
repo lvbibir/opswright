@@ -169,10 +169,32 @@ func TestLayoutDropsPanelsNowPanes(t *testing.T) {
 	if a.layoutBlocked || a.sections["none"] == nil || *a.sections["none"] {
 		t.Fatalf("blocked=%v sections=%v", a.layoutBlocked, a.sections)
 	}
-	for _, k := range []layout.Kind{layout.HostInfo, layout.Docker, layout.Snippets, layout.History} {
+	for _, k := range []layout.Kind{layout.HostInfo, layout.Snippets, layout.History} {
 		if a.toolPane(k) != nil {
 			t.Fatalf("restored the %v pane", k)
 		}
+	}
+}
+
+// A layout saved with Docker as a tool pane still restores without it:
+// the Docker window replaced its pane, and says that it skipped one.
+func TestLayoutDropsDockerPane(t *testing.T) {
+	dir := t.TempDir()
+	rememberLayoutIn(t, dir)
+	raw := []byte(`{"version":1,"active":0,"tabs":[
+		{"focus":1,"root":{"split":"row","ratio":0.5,"a":{"id":1,"kind":"snippets"},"b":{"id":2,"kind":"docker"}}}]}`)
+	if err := os.WriteFile(filepath.Join(dir, "layout.json"), raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	a, tt := appIn(t, dir, nil)
+	if a.layoutBlocked || len(a.ws.Tabs) != 1 {
+		t.Fatalf("blocked=%v tabs=%d", a.layoutBlocked, len(a.ws.Tabs))
+	}
+	if c := a.toolPane(layout.Snippets); c == nil || !a.ws.Tabs[0].Root.Leaf() {
+		t.Fatalf("the pane beside it was not restored: %+v", a.ws.Tabs[0].Root)
+	}
+	if !tt.HasText(locales.In("en").LayoutRestoreSkipped()) {
+		t.Fatalf("skipped pane was not reported: %q", tt.Texts())
 	}
 }
 

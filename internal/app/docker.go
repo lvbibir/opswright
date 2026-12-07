@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
@@ -31,9 +32,12 @@ const (
 	dockerLogLines = 500
 )
 
-// dockerState is what the Docker panel read, of which session, and what
+// dockerState is what the Docker window read, of which session, and what
 // it does.
 type dockerState struct {
+	// open is the window showing, on the session cn it was opened on.
+	open                bool
+	cn                  *conn
 	conn, connects, gen int
 	running             bool
 	at                  time.Time
@@ -48,15 +52,16 @@ type dockerState struct {
 	statsAt      time.Time
 	// view is the segment shown: 0 the containers, 1 the images.
 	view int
-	// host is the host the panel reads, kept for opening a shell in a
+	// host is the host the window reads, kept for opening a shell in a
 	// container on it (dockerShell).
 	host       string
 	ctrSel     int
 	imgSel     int
 	ctrList    ui.ListState
 	imgList    ui.ListState
-	busy       string // the ID being acted on, "" for none
-	confirm    bool   // the removal is asked about
+	ctrSort    ui.SortOrder // the column the containers are sorted by, none for docker's own order
+	busy       string       // the ID being acted on, "" for none
+	confirm    bool         // the removal is asked about
 	confirmRef string
 	confirmImg bool
 	logsOpen   bool
@@ -84,7 +89,7 @@ type dockerState struct {
 	imgErr     error
 }
 
-// dockerErrText is a failure of the panel in words.
+// dockerErrText is a failure of the window in words.
 func dockerErrText(m locales.Messages, err error) string {
 	switch {
 	case errors.Is(err, session.ErrNoDocker):
@@ -231,14 +236,81 @@ func (a *App) dockerShell(hostID, ref string) {
 	})
 }
 
-// dockerPanel is the Docker panel's body.
-func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+// dockerState is the Docker window's state, made on first use.
+func (a *App) dockerState() *dockerState {
 	if a.docker == nil {
 		a.docker = &dockerState{ctrSel: -1, imgSel: -1, ctrList: ui.ListState{RoundRows: true}, imgList: ui.ListState{RoundRows: true}}
 	}
-	d := a.docker
+	return a.docker
+}
+
+// close shuts the window and the sheets over it.
+func (d *dockerState) close() {
+	d.open, d.detailOpen, d.imgOpen, d.logsOpen, d.confirm = false, false, false, false, false
+}
+
+// ToggleDocker opens the Docker window on the focused session's host, or
+// closes it. The window keeps that session while it shows.
+func (a *App) ToggleDocker() {
+	d := a.dockerState()
+	if d.open {
+		d.close()
+		return
+	}
 	cn := a.focused()
-	src, r := a.toolSource(cn)
+	if cn == nil {
+		return // nothing to read
+	}
+	if !a.focusedHostCanRun() {
+		a.toast(func(m locales.Messages) ui.Toast { return ui.Toast{Title: m.ToolUnsupported(), Type: "error"} })
+		return
+	}
+	d.cn, d.open = cn, true
+}
+
+// dockerWindow is the Docker window: the containers and the images of the
+// session it was opened on, as a sheet over the workspace. The details,
+// the logs and the removal it asks about are sheets of their own, over it.
+func (a *App) dockerWindow(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+	d := a.dockerState()
+	if !d.open {
+		return
+	}
+	if a.conns[d.cn.id] != d.cn {
+		d.close() // the session it was opened on is gone
+		return
+	}
+	src, r := a.toolSource(d.cn)
+	w, h := c.Size()
+	sheet(ui.Modal(c, &d.open, func() {
+		ui.Column(c).Gap(12).Width(min(1000, w-theme.Space(20))).Height(min(760, h-theme.Space(24))).Children(func() {
+			ui.Row(c).Gap(12).AlignItems(ui.Center).FillWidth().Children(func() {
+				tile(c, icons.Docker, theme.Brand, 36)
+				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					sheetTitle(c, m.DockerManager())
+					ui.Text(c, a.liveHost(d.cn.host).Label()).FontSize(theme.Caption).TextColor(tok.TextMuted).SingleLine()
+				})
+				if (IconButton{Icon: icons.Close, Label: m.Close()}).Clicked(c, "dockerclose") {
+					d.close()
+				}
+			})
+			a.dockerPanel(c, m, tok, d.cn, src, r)
+		})
+	}), tok)
+	if !d.open {
+		d.close() // closed by a click on the dimmed window around it, or by Escape
+		return
+	}
+	a.dockerImageView(c, m, tok, r)
+	a.dockerDetailView(c, m, tok, r)
+	a.dockerConfirm(c, m, r)
+	a.dockerLogsView(c, m, tok, r)
+}
+
+// dockerPanel is what the Docker window shows of the session cn: its
+// containers and its images, and what can be done to them.
+func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, cn, src *conn, r session.Runner) {
+	d := a.docker
 	if note := a.usageNote(m, cn, src, r); note != "" {
 		panelNote(c, tok, note)
 		return
@@ -282,10 +354,6 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	} else {
 		a.imagesView(c, m, tok, r)
 	}
-	a.dockerImageView(c, m, tok, r)
-	a.dockerDetailView(c, m, tok, r)
-	a.dockerConfirm(c, m, r)
-	a.dockerLogsView(c, m, tok, r)
 }
 
 // stateTint is the color of a container's state.
@@ -314,16 +382,45 @@ func dockerMem(usage string, limit int64) string {
 
 // dockerSize is a docker size ("1.944GiB") with at most one decimal.
 func dockerSize(s string) string {
+	f, unit, ok := dockerNumber(s)
+	if !ok {
+		return strings.TrimSpace(s)
+	}
+	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + unit
+}
+
+// dockerBytes is a docker size ("1.944GiB") as bytes, -1 for none. It
+// reads what docker stats prints, whose units are binary.
+func dockerBytes(s string) float64 {
+	f, unit, ok := dockerNumber(s)
+	if !ok {
+		return -1
+	}
+	switch unit {
+	case "B":
+		return f
+	case "KiB":
+		return f * (1 << 10)
+	case "MiB":
+		return f * (1 << 20)
+	case "GiB":
+		return f * (1 << 30)
+	case "TiB":
+		return f * (1 << 40)
+	}
+	return -1
+}
+
+// dockerNumber is the number a docker figure starts with ("1.944GiB")
+// and what follows it; ok is false when it starts with none.
+func dockerNumber(s string) (float64, string, bool) {
 	s = strings.TrimSpace(s)
 	n := 0
 	for n < len(s) && (s[n] == '.' || s[n] >= '0' && s[n] <= '9') {
 		n++
 	}
 	f, err := strconv.ParseFloat(s[:n], 64)
-	if err != nil {
-		return s
-	}
-	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + s[n:]
+	return f, s[n:], err == nil
 }
 
 // dockerPortsShort is docker's ports line as the list shows it: a port
@@ -341,6 +438,98 @@ func dockerPortsShort(ports string) string {
 	return strings.Join(out, ", ")
 }
 
+// ctrRow is a container as the list shows it: what docker ps said of it,
+// and what docker stats read of it while it runs.
+type ctrRow struct {
+	ct              session.Container
+	cpu, mem, ports string
+}
+
+// cells are what the row shows in the columns, in ctrColIDs' order.
+func (r ctrRow) cells() [6]string {
+	return [6]string{r.ct.Name, r.ct.Image, r.ct.Status, r.cpu, r.mem, r.ports}
+}
+
+// ctrColIDs name the container table's columns, for the sort and for the
+// widths the user gives them.
+var ctrColIDs = [6]string{"name", "image", "status", "cpu", "mem", "ports"}
+
+// ctrColumns are the container table's columns, each as wide as its title
+// and its longest cell: nothing is cut short, and a table wider than the
+// window scrolls sideways. The ports column takes the room left over, so
+// the table is never narrower than the window. The user can still drag an
+// edge, or double click it to fit a column to its cells.
+func ctrColumns(c *ui.Context, m locales.Messages, rows []ctrRow, sorted string) []ui.TableColumn {
+	th := c.Theme()
+	titles := [6]string{m.ColName(), m.DockerColImage(), m.DockerColStatus(), m.BarCPU(), m.ColMemory(), m.DockerPorts()}
+	widths := make([]float32, len(titles))
+	for i, t := range titles {
+		w, _ := c.MeasureText(0, ui.Span{Text: t, Weight: 600})
+		if ctrColIDs[i] == sorted {
+			w += th.Space(1) + th.Space(2.5) // its sort arrow
+		}
+		widths[i] = w
+	}
+	for _, row := range rows {
+		for i, t := range row.cells() {
+			w, _ := c.MeasureText(0, ui.Span{Text: t, Size: theme.Footnote})
+			widths[i] = max(widths[i], w)
+		}
+	}
+	widths[0] += 7 + 6 // the state dot and the gap before the name
+	pad := 2 * th.Space(2.5)
+	cols := make([]ui.TableColumn, len(titles))
+	for i, t := range titles {
+		cols[i] = ui.TableColumn{Title: t, ID: ctrColIDs[i], Width: widths[i] + pad, Sortable: true}
+	}
+	cols[5].Width, cols[5].MinWidth = 0, widths[5]+pad // the ports column shares the room left
+	return cols
+}
+
+// sortCtrRows orders the rows by the column whose header was clicked, in
+// docker's own order until one is. A row with no value in that column
+// stays last whichever way it sorts.
+func sortCtrRows(rows []ctrRow, by ui.SortOrder) {
+	i := slices.Index(ctrColIDs[:], by.Column)
+	if i < 0 {
+		return
+	}
+	slices.SortStableFunc(rows, func(a, b ctrRow) int {
+		x, y := a.cells()[i], b.cells()[i]
+		switch i {
+		case 3: // CPU, by its percentage
+			return cmpReading(session.Percent(x), session.Percent(y), by.Descending)
+		case 4: // memory, by what the container holds
+			xu, _, _ := strings.Cut(x, " / ")
+			yu, _, _ := strings.Cut(y, " / ")
+			return cmpReading(dockerBytes(xu), dockerBytes(yu), by.Descending)
+		}
+		n := strings.Compare(strings.ToLower(x), strings.ToLower(y))
+		if by.Descending {
+			return -n
+		}
+		return n
+	})
+}
+
+// cmpReading orders two readings, the ones there are not (-1) last
+// whichever way they sort.
+func cmpReading(x, y float64, desc bool) int {
+	switch {
+	case x < 0 && y < 0:
+		return 0
+	case x < 0:
+		return 1
+	case y < 0:
+		return -1
+	}
+	n := cmp.Compare(x, y)
+	if desc {
+		return -n
+	}
+	return n
+}
+
 func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner) {
 	d := a.docker
 	cs := d.info.Containers
@@ -351,27 +540,25 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 	if !d.detailOpen || d.ctrSel >= len(cs) {
 		d.ctrSel = -1
 	}
-	d.ctrList.Selected = &d.ctrSel
-	cols := []ui.TableColumn{
-		{Title: m.ColName(), MinWidth: 90},
-		{Title: m.DockerColImage(), Width: 120},
-		{Title: m.DockerColStatus(), Width: 120},
-		{Title: m.BarCPU(), Width: 64, Align: ui.End},
-		{Title: m.ColMemory(), Width: 120},
-		{Title: m.DockerPorts(), Width: 140},
+	rows := make([]ctrRow, len(cs))
+	for i, ct := range cs {
+		row := ctrRow{ct: ct, cpu: m.MetricsDash(), mem: m.MetricsDash(), ports: orDash(m, dockerPortsShort(ct.Ports))}
+		if st, ok := d.stats[ct.ID]; ok {
+			row.cpu, row.mem = st.CPU, dockerMem(st.MemUsage, st.MemLimit)
+		}
+		rows[i] = row
 	}
-	tbl := ui.Table(c.Key("containers"), &d.ctrList, cols, len(cs), func(row, col int) {
-		ct := cs[row]
+	sortCtrRows(rows, d.ctrSort)
+	d.ctrList.Selected = &d.ctrSel
+	d.ctrList.Sort = &d.ctrSort
+	d.ctrList.Key = func(row int) any { return rows[row].ct.ID }
+	cols := ctrColumns(c, m, rows, d.ctrSort.Column)
+	tbl := ui.Table(c.Key("containers"), &d.ctrList, cols, len(rows), func(row, col int) {
+		ct := rows[row].ct
 		muted := tok.TextMuted
 		if d.ctrSel == row {
 			muted = tok.AccentText
 		}
-		// What docker stats read of it: nothing while it does not run.
-		cpu, mem := m.MetricsDash(), m.MetricsDash()
-		if st, ok := d.stats[ct.ID]; ok {
-			cpu, mem = st.CPU, dockerMem(st.MemUsage, st.MemLimit)
-		}
-		ports := orDash(m, dockerPortsShort(ct.Ports))
 		cell := ui.Row(c).Gap(6).AlignItems(ui.Center).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
 			switch col {
 			case 0:
@@ -382,18 +569,17 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 			case 2:
 				ui.Text(c, ct.Status).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			case 3:
-				ui.Spacer(c)
-				ui.Text(c, cpu).FontSize(theme.Footnote).TextColor(muted).SingleLine()
+				ui.Text(c, rows[row].cpu).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			case 4:
-				ui.Text(c, mem).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(mem)
+				ui.Text(c, rows[row].mem).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(rows[row].mem)
 			case 5:
-				ui.Text(c, ports).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(ct.Ports)
+				ui.Text(c, rows[row].ports).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(ct.Ports)
 			}
 		})
 		a.contextMenu(cell, func() []menuEntry { return a.containerEntries(m, r, ct.ID) })
 	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
-	if (tbl.Changed() || tbl.Submitted()) && d.ctrSel >= 0 && d.ctrSel < len(cs) {
-		a.openContainer(cs[d.ctrSel])
+	if (tbl.Changed() || tbl.Submitted()) && d.ctrSel >= 0 && d.ctrSel < len(rows) {
+		a.openContainer(rows[d.ctrSel].ct)
 	}
 	if d.ctrSel < 0 {
 		panelNote(c, tok, m.DockerPickContainer())

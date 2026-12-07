@@ -77,8 +77,9 @@ func TestRoutedGatewayRunsCommandsOverShell(t *testing.T) {
 	c := a.conns[id]
 	waitFor(t, tt, "connected", func() bool { return c.s.Status().State == session.Connected })
 
-	// The exec-based tool panes are refused on this host, the others not.
-	for _, k := range []layout.Kind{layout.Monitor, layout.Usage, layout.History, layout.Docker} {
+	// The exec-based tool panes are refused on this host, the others not,
+	// and so is the Docker window.
+	for _, k := range []layout.Kind{layout.Monitor, layout.Usage, layout.History} {
 		if a.toolCanRun(k) {
 			t.Fatalf("%v allowed on a gateway without exec", k)
 		}
@@ -87,6 +88,10 @@ func TestRoutedGatewayRunsCommandsOverShell(t *testing.T) {
 		if !a.toolCanRun(k) {
 			t.Fatalf("%v refused on a gateway without exec", k)
 		}
+	}
+	a.ToggleDocker()
+	if a.docker.open {
+		t.Fatal("the Docker window opened on a gateway without exec")
 	}
 
 	// Its latency comes from its session: an SSH keepalive round trip

@@ -197,8 +197,8 @@ func TestNoBannerText(t *testing.T) {
 // it closes it.
 func TestHostToolPanes(t *testing.T) {
 	a, tt := newTestApp(t)
-	kinds := []layout.Kind{layout.Monitor, layout.Docker, layout.HostInfo, layout.Usage}
-	for _, s := range []string{"System Monitor", "Docker", "Host Details", "Process Usage"} {
+	kinds := []layout.Kind{layout.Monitor, layout.HostInfo, layout.Usage}
+	for _, s := range []string{"System Monitor", "Host Details", "Process Usage"} {
 		mustClick(t, tt, s)
 		tt.Frame()
 	}

@@ -69,7 +69,7 @@ func TestRailPaneKeepsWidth(t *testing.T) {
 // TestRailWidthsRestoreKnownKinds: only the widths of kinds the rail
 // opens, in range, come back from the layout file.
 func TestRailWidthsRestoreKnownKinds(t *testing.T) {
-	for s, want := range map[string]bool{"files": true, "ai": true, "docker": true, "terminal": false, "editor": false, "bogus": false} {
+	for s, want := range map[string]bool{"files": true, "ai": true, "docker": false, "terminal": false, "editor": false, "bogus": false} {
 		if _, ok := railKind(s); ok != want {
 			t.Fatalf("railKind(%q) = %v, want %v", s, ok, want)
 		}

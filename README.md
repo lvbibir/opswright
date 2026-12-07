@@ -49,8 +49,8 @@ Opswright is a modified version of [SSHYard](https://github.com/Licoy/sshyard), 
   - Shared connections across panes on the same host, with automatic reconnection that acts at once on a network change or wake from sleep and returns the shell to its folder
 
 - **Workspace**
-  - System monitor, process usage, host details, Docker, snippets, command history, broadcast commands and session logs are draggable panes that dock beside any pane or in another tab
-  - Docker container and image details with resource usage, plus starting and stopping containers
+  - System monitor, process usage, host details, snippets, command history, broadcast commands and session logs are draggable panes that dock beside any pane or in another tab
+  - Docker in a window of its own: containers and images with CPU, memory and port columns, their details and resource usage, plus starting and stopping containers
   - Broadcast commands with synchronised typing, and session logs recorded as text or raw output
   - Command palette and customisable shortcuts, with optional memory of window and split layouts
 

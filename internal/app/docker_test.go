@@ -8,7 +8,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/lvbibir/opswright/internal/layout"
+	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/session"
 	"golang.org/x/crypto/ssh"
 )
@@ -100,10 +100,11 @@ func TestDockerPanel(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1400, 900)
 	connected(t, a, tt, srv)
+	cn := a.focused()
 	mustClick(t, tt, "Docker")
 	tt.Frame()
-	if !a.toolHere(layout.Docker) {
-		t.Fatal("the pane did not open")
+	if !a.docker.open || a.docker.cn != cn {
+		t.Fatal("the window did not open on the focused session")
 	}
 	waitFor(t, tt, "the containers", func() bool { return tt.HasText("web") && tt.HasText("db") })
 	for _, s := range []string{"Containers (2)", "Images (1)", "nginx:1.27", "Up 2 hours", "Select a container to manage it."} {
@@ -237,6 +238,58 @@ func TestDockerCells(t *testing.T) {
 			t.Errorf("dockerPortsShort(%q) = %q, want %q", c.ports, got, c.want)
 		}
 	}
+	for _, c := range []struct {
+		size string
+		want float64
+	}{
+		{"24MiB", 24 * 1024 * 1024},
+		{"1.944GiB", 1.944 * 1024 * 1024 * 1024},
+		{"0B", 0},
+		{"—", -1},     // no reading
+		{"512kB", -1}, // docker stats prints binary units only
+	} {
+		if got := dockerBytes(c.size); got != c.want {
+			t.Errorf("dockerBytes(%q) = %v, want %v", c.size, got, c.want)
+		}
+	}
+}
+
+// TestDockerSort: the container list keeps docker's own order until a
+// header is clicked; then it sorts by that column, CPU and memory as
+// numbers, and what has no value there stays last whichever way it sorts.
+func TestDockerSort(t *testing.T) {
+	rows := func() []ctrRow {
+		return []ctrRow{
+			{ct: session.Container{Name: "b", Image: "nginx", Status: "Up 2 days"}, cpu: "3.50%", mem: "24MiB / 512MiB"},
+			{ct: session.Container{Name: "A", Image: "Redis", Status: "Exited (0)"}, cpu: "—", mem: "—"},
+			{ct: session.Container{Name: "c", Image: "alpine", Status: "Up 5 minutes"}, cpu: "12.00%", mem: "1.5GiB / 2GiB"},
+		}
+	}
+	names := func(rs []ctrRow) []string {
+		out := make([]string, len(rs))
+		for i, r := range rs {
+			out[i] = r.ct.Name
+		}
+		return out
+	}
+	for _, c := range []struct {
+		by   ui.SortOrder
+		want []string
+	}{
+		{ui.SortOrder{}, []string{"b", "A", "c"}},               // docker's own order
+		{ui.SortOrder{Column: "name"}, []string{"A", "b", "c"}}, // ignoring case
+		{ui.SortOrder{Column: "name", Descending: true}, []string{"c", "b", "A"}},
+		{ui.SortOrder{Column: "cpu"}, []string{"b", "c", "A"}}, // 3.5% before 12%
+		{ui.SortOrder{Column: "cpu", Descending: true}, []string{"c", "b", "A"}},
+		{ui.SortOrder{Column: "mem"}, []string{"b", "c", "A"}}, // 24MiB before 1.5GiB
+		{ui.SortOrder{Column: "mem", Descending: true}, []string{"c", "b", "A"}},
+	} {
+		rs := rows()
+		sortCtrRows(rs, c.by)
+		if got := names(rs); !slices.Equal(got, c.want) {
+			t.Errorf("sorted by %+v: %q, want %q", c.by, got, c.want)
+		}
+	}
 }
 
 // TestDockerShell: opening a shell in a container opens a terminal on its
@@ -247,7 +300,7 @@ func TestDockerShell(t *testing.T) {
 	a, tt := newTestApp(t)
 	tt.SetSize(1400, 900)
 	connected(t, a, tt, srv)
-	a.ShowTool(layout.Docker)
+	a.ToggleDocker()
 	tt.Frame()
 	waitFor(t, tt, "the containers", func() bool { return tt.HasText("web") })
 	a.openContainer(a.docker.info.Containers[0])
@@ -269,7 +322,7 @@ func TestDockerMissing(t *testing.T) {
 	srv := startMetricSrv(t, (&dockerExec{missing: true}).run)
 	a, tt := newTestApp(t)
 	connected(t, a, tt, srv)
-	a.ShowTool(layout.Docker)
+	a.ToggleDocker()
 	tt.Frame()
 	waitFor(t, tt, "the note", func() bool { return tt.HasText("Docker is not installed on this server.") })
 }

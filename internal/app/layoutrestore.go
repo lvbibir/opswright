@@ -159,6 +159,9 @@ func validLayout(s layoutSnap) bool {
 			return false
 		}
 		ids[n.ID] = true
+		if n.Kind == "docker" {
+			return n.Host == "" // a pane of the Docker window, which is no longer a pane
+		}
 		if _, ok := toolKind(n.Kind); ok {
 			return n.Host == ""
 		}
@@ -186,6 +189,10 @@ func (a *App) restoreLayoutNode(n *nodeSnap, mapping map[int]*layout.Node, links
 			axis = layout.Column
 		}
 		return &layout.Node{ID: a.ws.FreshID(), Axis: axis, Ratio: n.Ratio, A: left, B: right}
+	}
+	if n.Kind == "docker" {
+		*skipped = true // the Docker window replaced its pane
+		return nil
 	}
 	if k, ok := toolKind(n.Kind); ok {
 		// One of each in the whole workspace, as the rail opens them.
@@ -229,7 +236,7 @@ func (a *App) restoreLayoutNode(n *nodeSnap, mapping map[int]*layout.Node, links
 
 // toolKind is the tool pane kind saved as s.
 func toolKind(s string) (layout.Kind, bool) {
-	for k := layout.Broadcast; k <= layout.Docker; k++ {
+	for k := layout.Broadcast; k <= layout.HostInfo; k++ {
 		if isTool(k) && k.String() == s {
 			return k, true
 		}

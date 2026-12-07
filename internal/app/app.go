@@ -379,8 +379,8 @@ type App struct {
 	ctx  ctxMenu
 	// card is the sidebar host whose card shows, or soon will
 	card cardHover
-	// usage, docker and hist are what the usage, Docker and command
-	// history panels read
+	// usage, docker and hist are what the usage panel, the Docker window
+	// and the command history panel read
 	usage       *usageState
 	docker      *dockerState
 	hist        *historyState
