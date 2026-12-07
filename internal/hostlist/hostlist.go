@@ -1,7 +1,7 @@
-// Package hostlist reads a list of hosts to import: one host per line of
-// blank-separated key=value fields, typed or pasted, or a CSV table whose
-// header row names its columns with the same keys. It only reads; the app
-// shows what it found and saves what the user chooses.
+// Package hostlist reads a list of hosts to import: a CSV table whose
+// header row names its columns with the keys below, one host per row. It
+// only reads; the app shows what it found and saves what the user
+// chooses.
 package hostlist
 
 import (
@@ -10,7 +10,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/lvbibir/opswright/internal/assets"
@@ -29,14 +28,17 @@ var (
 	ErrTooLarge = errors.New("hostlist: the list is too large")
 	// ErrEncoding is a list that is not UTF-8.
 	ErrEncoding = errors.New("hostlist: the list is not UTF-8")
+	// ErrNotCSV is a list that is not a CSV table with a header row.
+	ErrNotCSV = errors.New("hostlist: the list is not a CSV table")
 )
 
 // Example is the format itself, for the text area's placeholder.
-const Example = "host=192.168.1.10 port=22 user=root password=secret title=web-01\n" +
-	"ip=10.0.0.5 username=admin credential=prod-key label=\"db 01\" group=prod gateway=bastion su=1 supassword=rootpw"
+const Example = "host,port,user,password,title,group\n" +
+	"192.168.1.10,22,root,secret,web-01,prod\n" +
+	"10.0.0.5,22,admin,,db-01,prod"
 
-// Issue is what a line, or a field of it, could not say. Code is one of
-// the codes below; Field names the key it is about, "" for the line.
+// Issue is what a row, or a cell of it, could not say. Code is one of
+// the codes below; Field names the column it is about, "" for the row.
 type Issue struct {
 	Code  string
 	Field string
@@ -44,16 +46,14 @@ type Issue struct {
 
 // The codes of an Issue.
 const (
-	// IssueHost is a line without a host or ip.
+	// IssueHost is a row without a host or ip.
 	IssueHost = "host"
 	// IssuePort is a port that is not a number from 1 to 65535.
 	IssuePort = "port"
 	// IssueAddress is a host or ip a connection could not use.
 	IssueAddress = "address"
-	// IssueField is a key the list does not know.
+	// IssueField is a column the list does not know.
 	IssueField = "field"
-	// IssueQuote is a value whose quote is never closed.
-	IssueQuote = "quote"
 	// IssueSuPrompt is a password prompt a shell could not be waited on.
 	IssueSuPrompt = "suprompt"
 	// IssueSuPassword is a password that cannot be typed at a prompt.
@@ -108,9 +108,10 @@ func ReadFile(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// Parse reads a host list, deciding between the text form and a CSV table
-// by its first line, and returns its hosts in order. A list with no host
-// in it is ErrEmpty; one over the limits, or not UTF-8, fails as such.
+// Parse reads a CSV host list and returns its hosts in order. It is a
+// table whose first record names the columns, with a host or ip among
+// them: anything else is ErrNotCSV. A list with no host in it is
+// ErrEmpty; one over the limits, or not UTF-8, fails as such.
 func Parse(data []byte) ([]Row, error) {
 	if len(data) > maxBytes {
 		return nil, ErrTooLarge
@@ -119,16 +120,15 @@ func Parse(data []byte) ([]Row, error) {
 	if !ok {
 		return nil, ErrEncoding
 	}
-	var rows []Row
-	var err error
-	if header, _, _ := strings.Cut(text, "\n"); isCSVHeader(header) {
-		rows, err = parseCSV(text)
-	} else {
-		rows, err = parseText(text)
+	records, read := table(text)
+	switch {
+	case records != nil:
+	case !read:
+		return nil, ErrEmpty
+	default:
+		return nil, ErrNotCSV
 	}
-	if err != nil {
-		return nil, err
-	}
+	rows := rowsOf(records)
 	switch {
 	case len(rows) == 0:
 		return nil, ErrEmpty
@@ -149,14 +149,40 @@ func decode(data []byte) (string, bool) {
 	return s, utf8.ValidString(s)
 }
 
-// isCSVHeader reports a first line that names its columns with a comma, a
-// semicolon or a tab and a host or ip among them.
-func isCSVHeader(line string) bool {
-	sep := csvSep(line)
-	if sep == 0 {
-		return false
+// seps are what a table's columns may be split on, in the order they are
+// tried.
+var seps = []rune{',', ';', '\t'}
+
+// table reads text as the CSV table it is: the records of the first
+// separator whose first record names a host column, so that what names
+// the columns is what the reader read, blank lines and # comments
+// included. records is nil for text no separator reads as such a table;
+// read is false for text no separator reads a record from at all, which
+// is a list of nothing but blanks and comments.
+func table(text string) (records [][]string, read bool) {
+	for _, sep := range seps {
+		r := csv.NewReader(strings.NewReader(text))
+		r.Comma = sep
+		r.Comment = '#'
+		r.FieldsPerRecord = -1
+		r.LazyQuotes = true
+		recs, err := r.ReadAll()
+		if len(recs) == 0 && err == nil {
+			continue
+		}
+		read = true
+		if err != nil || !namesHostColumn(recs[0]) {
+			continue
+		}
+		return recs, true
 	}
-	for _, cell := range strings.Split(line, string(sep)) {
+	return nil, read
+}
+
+// namesHostColumn reports a first record naming the column a host is read
+// from.
+func namesHostColumn(header []string) bool {
+	for _, cell := range header {
 		switch strings.ToLower(strings.TrimSpace(cell)) {
 		case "host", "ip":
 			return true
@@ -165,31 +191,10 @@ func isCSVHeader(line string) bool {
 	return false
 }
 
-// csvSep is what a header's columns are split on: a comma, else a
-// semicolon, else a tab, else 0 for none.
-func csvSep(line string) rune {
-	for _, r := range []rune{',', ';', '\t'} {
-		if strings.ContainsRune(line, r) {
-			return r
-		}
-	}
-	return 0
-}
-
-// parseCSV reads a host table: one host per row, a cell under its column
-// name as a key=value field, a blank cell as no field. Rows without a
-// value and # comments are skipped.
-func parseCSV(text string) ([]Row, error) {
-	r := csv.NewReader(strings.NewReader(text))
-	header, _, _ := strings.Cut(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
-	r.Comma = csvSep(header)
-	r.Comment = '#'
-	r.FieldsPerRecord = -1
-	r.LazyQuotes = true
-	records, err := r.ReadAll()
-	if err != nil || len(records) == 0 {
-		return nil, ErrEmpty
-	}
+// rowsOf is the hosts of a table's records: one host per row, a cell
+// under its column name as that column's value, a blank cell as no field.
+// Rows without a value are skipped.
+func rowsOf(records [][]string) []Row {
 	keys := records[0]
 	var rows []Row
 	for _, rec := range records[1:] {
@@ -208,34 +213,12 @@ func parseCSV(text string) ([]Row, error) {
 			rows = append(rows, entry(fields))
 		}
 	}
-	return rows, nil
-}
-
-// parseText reads one host per line of key=value fields separated by
-// blanks. Blank lines, # comments and lines without a field are skipped.
-func parseText(text string) ([]Row, error) {
-	var rows []Row
-	for _, line := range strings.Split(text, "\n") {
-		line = strings.TrimSpace(line)
-		if line == "" || line[0] == '#' {
-			continue
-		}
-		fields, unclosed := fieldsOf(line)
-		if len(fields) == 0 {
-			continue
-		}
-		row := entry(fields)
-		if unclosed != "" {
-			row.Issues = append(row.Issues, Issue{Code: IssueQuote, Field: unclosed})
-		}
-		rows = append(rows, row)
-	}
-	return rows, nil
+	return rows
 }
 
 type field struct{ key, value string }
 
-// entry is the host a line's fields describe.
+// entry is the host a row's fields describe.
 func entry(fields []field) Row {
 	var row Row
 	for _, f := range fields {
@@ -283,69 +266,14 @@ func truthy(v string) bool {
 	return false
 }
 
-// fieldsOf splits a line into key=value fields; a word without = is
-// skipped. unclosed is the key whose quoted value is never closed: its
-// value is everything to the line's end, so the row is still shown.
-func fieldsOf(line string) (fields []field, unclosed string) {
-	for {
-		line = strings.TrimLeftFunc(line, unicode.IsSpace)
-		if line == "" {
-			return fields, ""
-		}
-		i := strings.IndexFunc(line, func(r rune) bool { return r == '=' || unicode.IsSpace(r) })
-		if i < 0 {
-			return fields, ""
-		}
-		if line[i] != '=' || i == 0 {
-			line = line[max(i, 1):] // a word, or a = without a key
-			continue
-		}
-		key := line[:i]
-		value, rest, closed := valueOf(line[i+1:])
-		fields = append(fields, field{key, value})
-		if !closed {
-			return fields, key
-		}
-		line = rest
-	}
-}
-
-// valueOf reads a field's value: one opening with " or ' runs to the
-// matching quote, where in double quotes \" and \\ escape; an unquoted
-// value is literal up to the next blank. closed is false for an unclosed
-// quote.
-func valueOf(s string) (value, rest string, closed bool) {
-	if s == "" {
-		return "", "", true
-	}
-	if q := s[0]; q == '"' || q == '\'' {
-		var b strings.Builder
-		for i := 1; i < len(s); i++ {
-			switch c := s[i]; {
-			case c == q:
-				return b.String(), s[i+1:], true
-			case c == '\\' && q == '"' && i+1 < len(s) && (s[i+1] == '"' || s[i+1] == '\\'):
-				b.WriteByte(s[i+1])
-				i++
-			default:
-				b.WriteByte(c)
-			}
-		}
-		return b.String(), "", false
-	}
-	i := strings.IndexFunc(s, unicode.IsSpace)
-	if i < 0 {
-		return s, "", true
-	}
-	return s[:i], s[i:], true
-}
-
 // check is what a row still cannot say: the things a host needs to be
-// saved at all.
+// saved at all. An address is a host name or an IP: no blank, @, / or =,
+// which is also what keeps a key=value field out of a table's host
+// column.
 func check(r *Row) {
 	if r.Address == "" {
 		r.Issues = append(r.Issues, Issue{Code: IssueHost})
-	} else if strings.ContainsAny(r.Address, " \t/@") {
+	} else if strings.ContainsAny(r.Address, " \t/@=") {
 		r.Issues = append(r.Issues, Issue{Code: IssueAddress})
 	}
 	switch {

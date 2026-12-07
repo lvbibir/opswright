@@ -10776,11 +10776,11 @@ func (msgs Messages) ImportTitle() string {
 	return Catalog.Format(msgs.locale, "importTitle", nil)
 }
 
-// ImportHint says "One host per line, or a CSV table whose header names its columns the same way. Nothing is saved until you import."
+// ImportHint says "A CSV table whose first line names its columns. Nothing is saved until you import."
 // in the language the app shows.
 func ImportHint() string { return In(i18n.Locale()).ImportHint() }
 
-// ImportHint says "One host per line, or a CSV table whose header names its columns the same way. Nothing is saved until you import."
+// ImportHint says "A CSV table whose first line names its columns. Nothing is saved until you import."
 // in the language of msgs.
 func (msgs Messages) ImportHint() string {
 	return Catalog.Format(msgs.locale, "importHint", nil)
@@ -11066,6 +11066,16 @@ func (msgs Messages) ImportNotUTF8() string {
 	return Catalog.Format(msgs.locale, "importNotUTF8", nil)
 }
 
+// ImportNotCSV says "Only a CSV host list is read: its first line has to name the columns, with a host or ip among them."
+// in the language the app shows.
+func ImportNotCSV() string { return In(i18n.Locale()).ImportNotCSV() }
+
+// ImportNotCSV says "Only a CSV host list is read: its first line has to name the columns, with a host or ip among them."
+// in the language of msgs.
+func (msgs Messages) ImportNotCSV() string {
+	return Catalog.Format(msgs.locale, "importNotCSV", nil)
+}
+
 // ImportTooLarge says "That list is too large: at most 4 MB and 10000 hosts."
 // in the language the app shows.
 func ImportTooLarge() string { return In(i18n.Locale()).ImportTooLarge() }
@@ -11096,11 +11106,11 @@ func (msgs Messages) ImportIssuePort() string {
 	return Catalog.Format(msgs.locale, "importIssuePort", nil)
 }
 
-// ImportIssueAddress says "the address has a space, @, / or :"
+// ImportIssueAddress says "the address has a space, @, / or ="
 // in the language the app shows.
 func ImportIssueAddress() string { return In(i18n.Locale()).ImportIssueAddress() }
 
-// ImportIssueAddress says "the address has a space, @, / or :"
+// ImportIssueAddress says "the address has a space, @, / or ="
 // in the language of msgs.
 func (msgs Messages) ImportIssueAddress() string {
 	return Catalog.Format(msgs.locale, "importIssueAddress", nil)
@@ -11114,16 +11124,6 @@ func ImportIssueField(field string) string { return In(i18n.Locale()).ImportIssu
 // in the language of msgs.
 func (msgs Messages) ImportIssueField(field string) string {
 	return Catalog.Format(msgs.locale, "importIssueField", map[string]any{"field": field})
-}
-
-// ImportIssueQuote says "the quote of {field} is never closed"
-// in the language the app shows.
-func ImportIssueQuote(field string) string { return In(i18n.Locale()).ImportIssueQuote(field) }
-
-// ImportIssueQuote says "the quote of {field} is never closed"
-// in the language of msgs.
-func (msgs Messages) ImportIssueQuote(field string) string {
-	return Catalog.Format(msgs.locale, "importIssueQuote", map[string]any{"field": field})
 }
 
 // ExportSelected says "Export chosen hosts…"

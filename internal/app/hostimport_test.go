@@ -29,8 +29,9 @@ func TestImportHosts(t *testing.T) {
 		t.Fatal(err)
 	}
 	groups := a.store.Groups()
-	importText(t, a, "host=192.168.1.10 port=2222 user=root password=s3cret title=web-01 group=prod su=1 supassword=rootpw\n"+
-		"ip=10.0.0.5 username=admin\n")
+	importText(t, a, "host,port,user,password,title,group,su,supassword\n"+
+		"192.168.1.10,2222,root,s3cret,web-01,prod,1,rootpw\n"+
+		"10.0.0.5,,admin,,,,\n")
 	a.Import(en)
 	if a.importing || a.imp != nil {
 		t.Fatalf("the sheet stayed open: %+v", a.imp)
@@ -108,7 +109,7 @@ func TestImportConflicts(t *testing.T) {
 			if err := a.kc.Set(keychain.Host(old.ID, keychain.Password), []byte("oldpw")); err != nil {
 				t.Fatal(err)
 			}
-			f := importText(t, a, "host=10.0.0.1 user=root password=newpw title=web-01\n")
+			f := importText(t, a, "host,user,password,title\n10.0.0.1,root,newpw,web-01\n")
 			if f.rows[0].conflict != old.ID {
 				t.Fatalf("conflict %+v", f.rows[0])
 			}
@@ -170,7 +171,7 @@ func TestImportOverwriteClearsSecrets(t *testing.T) {
 	if err := a.kc.Set(su, []byte("rootpw")); err != nil {
 		t.Fatal(err)
 	}
-	f := importText(t, a, "host=10.0.0.1 user=root title=web\n")
+	f := importText(t, a, "host,user,title\n10.0.0.1,root,web\n")
 	f.rows[0].action = importActions(en)[1]
 	a.Import(en)
 	if a.kc.Has(pw) || a.kc.Has(su) {
@@ -186,9 +187,10 @@ func TestImportOverwriteClearsSecrets(t *testing.T) {
 // imported, and says why.
 func TestImportInvalidRows(t *testing.T) {
 	a, _ := newTestApp(t)
-	f := importText(t, a, "host=10.0.0.1 weird=1\n"+
-		"host=10.0.0.2 port=99999\n"+
-		"port=22 user=root\n")
+	f := importText(t, a, "host,port,weird\n"+
+		"10.0.0.1,,1\n"+
+		"10.0.0.2,99999,\n"+
+		",22,\n")
 	if len(f.rows) != 3 {
 		t.Fatalf("rows %d", len(f.rows))
 	}
@@ -209,11 +211,33 @@ func TestImportInvalidRows(t *testing.T) {
 	}
 }
 
+// TestImportRejectsTextList: only a CSV table is read, so a list of
+// key=value fields is refused, says so, and saves nothing.
+func TestImportRejectsTextList(t *testing.T) {
+	for _, text := range []string{
+		"host=10.0.0.1 port=22 user=root password=s3cret\n",
+		"port,user\n22,root\n",
+	} {
+		a, _ := newTestApp(t)
+		a.openImport()
+		a.imp.text = text
+		a.parseImport(en)
+		if a.imp.err != en.ImportNotCSV() || a.imp.rows != nil {
+			t.Fatalf("%q: err %q, rows %+v", text, a.imp.err, a.imp.rows)
+		}
+		a.Import(en)
+		if len(a.store.List()) != 0 {
+			t.Fatalf("%q: a list that is not a CSV was imported", text)
+		}
+		noSecrets(t, a.p.DataDir, "s3cret")
+	}
+}
+
 // TestImportSuWithoutPassword: a host set to become root without a
 // password is still imported: it elevates once the editor has one.
 func TestImportSuWithoutPassword(t *testing.T) {
 	a, _ := newTestApp(t)
-	f := importText(t, a, "host=10.0.0.1 user=root su=1 suprompt=Password:\n")
+	f := importText(t, a, "host,user,su,suprompt\n10.0.0.1,root,1,Password:\n")
 	if n, _, out := a.importCounts(en, f); n != 1 || out != 0 {
 		t.Fatalf("counts %d %d", n, out)
 	}
@@ -248,7 +272,7 @@ func TestImportOverwriteKeepsGateway(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := importText(t, a, "host=10.0.0.1 user=root title=web-01\n")
+	f := importText(t, a, "host,user,title\n10.0.0.1,root,web-01\n")
 	f.rows[0].action = importActions(en)[1]
 	a.Import(en)
 	kept, _ := a.store.Get(h.ID)
@@ -256,7 +280,7 @@ func TestImportOverwriteKeepsGateway(t *testing.T) {
 		t.Fatalf("the gateway was dropped: %+v", kept)
 	}
 	// Naming one puts it there, by name or address.
-	f = importText(t, a, "host=10.0.0.1 user=root title=web-01 gateway=10.0.0.9\n")
+	f = importText(t, a, "host,user,title,gateway\n10.0.0.1,root,web-01,10.0.0.9\n")
 	f.rows[0].action = importActions(en)[1]
 	a.Import(en)
 	if kept, _ = a.store.Get(h.ID); kept.GatewayID != gw.ID {
@@ -336,7 +360,7 @@ func TestImportNeedsUnlock(t *testing.T) {
 	a, tt, _ := newLockedTestApp(t)
 	setMasterPassword(t, a, tt, "correct horse")
 	a.LockApp()
-	f := importText(t, a, "host=10.0.0.1 user=root password=s3cret\n")
+	f := importText(t, a, "host,user,password\n10.0.0.1,root,s3cret\n")
 	if f.rows[0].conflict != "" {
 		t.Fatalf("conflict %+v", f.rows[0])
 	}
@@ -348,7 +372,7 @@ func TestImportNeedsUnlock(t *testing.T) {
 		t.Fatal("a locked store imported a password")
 	}
 	// A list without secrets goes in with nothing unlocked.
-	f.text = "host=10.0.0.2 user=demo\n"
+	f.text = "host,user\n10.0.0.2,demo\n"
 	a.parseImport(en)
 	a.Import(en)
 	if len(a.store.List()) != 1 {
@@ -360,7 +384,7 @@ func TestImportNeedsUnlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f = importText(t, a, "host=10.0.0.3 user=demo credential=prod-key\n")
+	f = importText(t, a, "host,user,credential\n10.0.0.3,demo,prod-key\n")
 	if !f.rows[0].pick || f.rows[0].cred != cr.ID {
 		t.Fatalf("row %+v", f.rows[0])
 	}
@@ -478,7 +502,7 @@ func TestExportCSV(t *testing.T) {
 // without one, and says so rather than being refused.
 func TestImportGateway(t *testing.T) {
 	a, _ := newTestApp(t)
-	f := importText(t, a, "host=10.0.0.1 user=root gateway=bastion\n")
+	f := importText(t, a, "host,user,gateway\n10.0.0.1,root,bastion\n")
 	if f.rows[0].gateway != "" || !f.rows[0].row.OK() {
 		t.Fatalf("row %+v", f.rows[0])
 	}
@@ -492,7 +516,7 @@ func TestImportGateway(t *testing.T) {
 	}
 	// Overwriting it with a row that names no gateway keeps none, and one
 	// that names one that is not here keeps the saved one.
-	f = importText(t, a, "host=10.0.0.1 user=root title=other\n")
+	f = importText(t, a, "host,user,title\n10.0.0.1,root,other\n")
 	f.rows[0].action = importActions(en)[1]
 	a.Import(en)
 	for _, h := range a.store.List() {
@@ -508,7 +532,7 @@ func TestImportGateway(t *testing.T) {
 	if _, err := a.Store().SaveGateway(assets.Gateway{Name: "bastion", Address: "10.0.0.9", User: "demo", CredentialID: cr.ID}); err != nil {
 		t.Fatal(err)
 	}
-	f = importText(t, a, "host=10.0.0.2 user=root gateway=BASTION\n")
+	f = importText(t, a, "host,user,gateway\n10.0.0.2,root,BASTION\n")
 	if f.rows[0].gateway == "" {
 		t.Fatal("a gateway named in another case was not found")
 	}
@@ -538,7 +562,7 @@ func TestImportCredential(t *testing.T) {
 	}
 	// The name is matched whatever its case, and it wins over the
 	// password the list brought.
-	f := importText(t, a, "host=10.0.0.1 user=root password=s3cret credential=PROD-KEY title=web\n")
+	f := importText(t, a, "host,user,password,credential,title\n10.0.0.1,root,s3cret,PROD-KEY,web\n")
 	if f.rows[0].cred != cr.ID || !f.rows[0].pick {
 		t.Fatalf("row %+v", f.rows[0])
 	}
@@ -557,7 +581,7 @@ func TestImportCredential(t *testing.T) {
 
 	// A credential that is not here: the row waits for one, and none is
 	// not a choice for it.
-	f = importText(t, a, "host=10.0.0.2 user=root credential=other\n")
+	f = importText(t, a, "host,user,credential\n10.0.0.2,root,other\n")
 	if !f.rows[0].needsCred() || f.rows[0].pick {
 		t.Fatalf("row %+v", f.rows[0])
 	}
@@ -599,7 +623,7 @@ func TestImportCredentialByUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	list := "host=10.0.0.1 user=deploy\nhost=10.0.0.2 user=deploy password=s3cret\nhost=10.0.0.3 user=deploy\n"
+	list := "host,user,password\n10.0.0.1,deploy,\n10.0.0.2,deploy,s3cret\n10.0.0.3,deploy,\n"
 	// The one credential whose user is the row's is picked; a row that
 	// brings a password of its own is not matched to one.
 	f := importText(t, a, list)
@@ -640,7 +664,7 @@ func TestImportCredentialByUser(t *testing.T) {
 		}
 	}
 	// A row that says no user is matched to nothing.
-	f = importText(t, a, "host=10.0.0.4\n")
+	f = importText(t, a, "host\n10.0.0.4\n")
 	if f.rows[0].cred != "" {
 		t.Fatalf("row %+v", f.rows[0])
 	}
@@ -651,7 +675,7 @@ func TestImportCredentialByUser(t *testing.T) {
 // credential it saves, and comes back to the import sheet.
 func TestImportCredentialSheet(t *testing.T) {
 	a, _ := newTestApp(t)
-	f := importText(t, a, "host=10.0.0.1 user=root credential=prod\n")
+	f := importText(t, a, "host,user,credential\n10.0.0.1,root,prod\n")
 	r := f.rows[0]
 	r.credSel = en.NewCredentialChoice()
 	a.importCredChosen(en, r)

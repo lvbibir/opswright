@@ -260,6 +260,8 @@ func importParseError(m locales.Messages, err error) string {
 		return m.ImportTooLarge()
 	case errors.Is(err, hostlist.ErrEncoding):
 		return m.ImportNotUTF8()
+	case errors.Is(err, hostlist.ErrNotCSV):
+		return m.ImportNotCSV()
 	}
 	return m.ImportFailed(err.Error())
 }
@@ -692,8 +694,6 @@ func importIssueText(m locales.Messages, r hostlist.Row) string {
 			parts = append(parts, m.ImportIssueAddress())
 		case hostlist.IssueField:
 			parts = append(parts, m.ImportIssueField(i.Field))
-		case hostlist.IssueQuote:
-			parts = append(parts, m.ImportIssueQuote(i.Field))
 		case hostlist.IssueSuPrompt:
 			parts = append(parts, m.TerminalSuInvalid())
 		case hostlist.IssueSuPassword:
