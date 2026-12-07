@@ -104,8 +104,8 @@ func TestDockerCompose(t *testing.T) {
 	if len(a.docker.composeOpen) != 0 {
 		t.Errorf("a project shows its containers before it is opened: %v", a.docker.composeOpen)
 	}
-	for _, s := range []string{"Name", "Status", "Config file", "shop", "Partly running (1/2)", "/srv/shop/docker-compose.yml",
-		"blog", "All running (1/1)", "/srv/blog/compose.yaml"} {
+	for _, s := range []string{"Name", "Status", "Resource Usage", "Config file", "shop", "Partly running (1/2)",
+		"/srv/shop · docker-compose.yml", "blog", "All running (1/1)", "/srv/blog · compose.yaml"} {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
 		}
@@ -119,10 +119,10 @@ func TestDockerCompose(t *testing.T) {
 	if !a.docker.composeOpen["shop"] || !a.docker.composeOpen["blog"] {
 		t.Fatalf("the clicks did not open the projects: %v", a.docker.composeOpen)
 	}
-	// A container says the same three things of itself: its service and
-	// name, how it runs, and the ports it publishes, as the containers
-	// list shows them: the first two in capsules, and one counting the
-	// rest.
+	// A container says the same things of itself: its service and name,
+	// how it runs, what it uses while it runs (nothing, on this server)
+	// and the ports it publishes, as the containers list shows them: the
+	// first two in capsules, and one counting the rest.
 	for _, s := range []string{"web", "shop-web-1", "Running", "80->80/tcp", "443->443/tcp", "+1", "db", "shop-db-1", "Exited",
 		"blog-web-1", "3000->3000/tcp"} {
 		if !tt.HasText(s) {
@@ -183,4 +183,65 @@ func TestDockerCompose(t *testing.T) {
 	mustClick(t, tt, "Take Down Project")
 	waitFor(t, tt, "down", func() bool { return ex.composed("down", "shop", "/srv/shop/docker-compose.yml") })
 	waitFor(t, tt, "done", func() bool { return a.docker.composeBusy == "" && a.docker.confirmDown == "" })
+}
+
+// TestComposeUsageText: what a project uses is what the readings of its
+// running containers add up to; a container with no reading counts for
+// nothing, and the limit is the sum only when every container that reads
+// has one of its own, docker stats showing the host's memory as the
+// limit of a container that has none.
+func TestComposeUsageText(t *testing.T) {
+	p := session.ComposeProject{Name: "shop", Containers: []session.Container{
+		{ID: "a", State: "running"},
+		{ID: "b", State: "running"},
+		{ID: "c", State: "exited"},
+	}}
+	both := map[string]session.ContainerStats{
+		"a": {ID: "a", CPU: "1.25%", MemUsage: "512MiB / 1GiB", MemLimit: 1 << 30},
+		"b": {ID: "b", CPU: "2.5%", MemUsage: "1.5GiB / 2GiB", MemLimit: 2 << 30},
+	}
+	if got := composeUsageText(p, both); got != "3.8% · 2GiB / 3GiB" {
+		t.Errorf("text %q", got)
+	}
+	// One container of the two has no limit of its own: the sum of the
+	// limits there are says nothing of the project.
+	unlimited := map[string]session.ContainerStats{
+		"a": both["a"],
+		"b": {ID: "b", CPU: "2.5%", MemUsage: "1.5GiB / 7.6GiB"},
+	}
+	if got := composeUsageText(p, unlimited); got != "3.8% · 2GiB" {
+		t.Errorf("text %q", got)
+	}
+	// A container that does not run has no reading, and a project whose
+	// containers have none says nothing.
+	if got := composeUsageText(p, nil); got != "" {
+		t.Errorf("text %q", got)
+	}
+	// A reading that holds no figure is left out of what it is a part of.
+	partial := map[string]session.ContainerStats{
+		"a": {ID: "a", CPU: "—", MemUsage: "512MiB / 1GiB", MemLimit: 1 << 30},
+		"b": {ID: "b", CPU: "2.5%", MemUsage: "—", MemLimit: 1 << 30},
+	}
+	if got := composeUsageText(p, partial); got != "2.5% · 512MiB / 2GiB" {
+		t.Errorf("text %q", got)
+	}
+}
+
+// TestComposeFilesShort: the compose files of a project are shown as the
+// directory they share and their names, and as their paths when they are
+// not all in one directory.
+func TestComposeFilesShort(t *testing.T) {
+	for _, c := range []struct {
+		files []string
+		want  string
+	}{
+		{nil, ""},
+		{[]string{"/srv/shop/docker-compose.yml"}, "/srv/shop · docker-compose.yml"},
+		{[]string{"/srv/shop/compose.yml", "/srv/shop/override.yml"}, "/srv/shop · compose.yml, override.yml"},
+		{[]string{"/srv/shop/compose.yml", "/srv/other/override.yml"}, "/srv/shop/compose.yml, /srv/other/override.yml"},
+	} {
+		if got := composeFilesShort(c.files); got != c.want {
+			t.Errorf("composeFilesShort(%q) = %q, want %q", c.files, got, c.want)
+		}
+	}
 }

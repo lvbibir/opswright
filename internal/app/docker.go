@@ -477,6 +477,19 @@ func dockerSize(s string) string {
 	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + unit
 }
 
+// dockerSizeOf is a number of bytes as a docker size ("1.2GiB"), with
+// at most one decimal: what the readings of several containers add up
+// to, which docker prints for none of them.
+func dockerSizeOf(bytes float64) string {
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+	i := 0
+	for bytes >= 1024 && i < len(units)-1 {
+		bytes /= 1024
+		i++
+	}
+	return strconv.FormatFloat(math.Round(bytes*10)/10, 'f', -1, 64) + units[i]
+}
+
 // dockerBytes is a docker size ("1.944GiB") as bytes, -1 for none. It
 // reads what docker stats prints, whose units are binary.
 func dockerBytes(s string) float64 {

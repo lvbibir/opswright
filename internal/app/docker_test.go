@@ -296,6 +296,20 @@ func TestDockerCells(t *testing.T) {
 			t.Errorf("dockerBytes(%q) = %v, want %v", c.size, got, c.want)
 		}
 	}
+	for _, c := range []struct {
+		bytes float64
+		want  string
+	}{
+		{0, "0B"},
+		{512, "512B"},
+		{1.5 * 1024 * 1024, "1.5MiB"},
+		{2 * 1024 * 1024 * 1024, "2GiB"},
+		{1.944 * 1024 * 1024 * 1024, "1.9GiB"},
+	} {
+		if got := dockerSizeOf(c.bytes); got != c.want {
+			t.Errorf("dockerSizeOf(%v) = %q, want %q", c.bytes, got, c.want)
+		}
+	}
 }
 
 // TestDockerSort: the container list keeps docker's own order until a

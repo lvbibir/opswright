@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"errors"
+	"math"
+	"path"
 	"strconv"
 	"strings"
 	"time"
@@ -140,10 +142,11 @@ func (a *App) composeEntries(m locales.Messages, r session.Runner, p session.Com
 }
 
 // composeView is the Compose projects of the host r reads, a table of
-// three columns: the project's name, how it runs and the compose files
-// it was started with. A project opens into the containers of its own,
-// which say the same three things of a container: its name, how it runs
-// and the ports it publishes. groups is what the panel counted.
+// four columns: the project's name, how it runs, what its containers
+// use and the compose files it was started with. A project opens into
+// the containers of its own, which say the same things of a container:
+// its name, how it runs, what it uses while it runs and the ports it
+// publishes. groups is what the panel counted.
 func (a *App) composeView(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, groups []session.ComposeProject) {
 	d := a.docker
 	if d.composeOpen == nil {
@@ -175,11 +178,15 @@ func (a *App) composeView(c *ui.Context, m locales.Messages, tok theme.Tokens, r
 	})
 }
 
-// The widths of the compose table's first two columns; the third takes
-// the room left over.
+// The widths of the compose table's first three columns; the fourth
+// takes the room left over. They are kept to what their longest values
+// need — a project name, a status pill and a usage reading — so that
+// the compose files, the one column that is cut when it is long, get
+// what is left of the window.
 const (
-	composeNameWidth   = 320
-	composeStatusWidth = 280
+	composeNameWidth   = 260
+	composeStatusWidth = 170
+	composeUsageWidth  = 170
 )
 
 // composeHead is the row of the columns' titles.
@@ -190,9 +197,72 @@ func composeHead(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 		}
 		title(m.ColName(), composeNameWidth)
 		title(m.DockerComposeRunning(), composeStatusWidth)
+		title(m.DockerResources(), composeUsageWidth)
 		ui.Text(c, m.DockerComposeConfig()).FontSize(theme.Caption).FontWeight(600).TextColor(tok.TextMuted).
 			Grow(1).Shrink(1).MinWidth(0).SingleLine()
 	})
+}
+
+// composeUsageText is what the containers of the project p use, in
+// words: the CPU percentages of its containers together and the memory
+// they use, of what they were given when every container that reads has
+// a limit of its own — docker stats shows the host's memory as the limit
+// of a container that has none, which says nothing of the project, and
+// the sum of the limits there are says nothing of the whole. A container
+// with no reading counts for nothing, and a project none of whose
+// containers reads says "".
+func composeUsageText(p session.ComposeProject, stats map[string]session.ContainerStats) string {
+	var cpu, mem, limit float64
+	cpuRead, memRead, unlimited := false, false, false
+	for _, ct := range p.Containers {
+		st, ok := stats[ct.ID]
+		if !ok {
+			continue
+		}
+		if c := session.Percent(st.CPU); c >= 0 {
+			cpu, cpuRead = cpu+c, true
+		}
+		used, _, _ := strings.Cut(st.MemUsage, " / ")
+		if b := dockerBytes(used); b >= 0 {
+			mem, memRead = mem+b, true
+		}
+		if st.MemLimit > 0 {
+			limit += float64(st.MemLimit)
+		} else {
+			unlimited = true
+		}
+	}
+	parts := make([]string, 0, 2)
+	if cpuRead {
+		parts = append(parts, strconv.FormatFloat(math.Round(cpu*10)/10, 'f', -1, 64)+"%")
+	}
+	if memRead {
+		usage := dockerSizeOf(mem)
+		if !unlimited {
+			usage += " / " + dockerSizeOf(limit)
+		}
+		parts = append(parts, usage)
+	}
+	return strings.Join(parts, " · ")
+}
+
+// composeFilesShort is the compose files of a project as one short
+// line: the directory they share and their names
+// ("/srv/shop · compose.yml, override.yml"), or the paths themselves
+// when they are not all in one directory.
+func composeFilesShort(files []string) string {
+	if len(files) == 0 {
+		return ""
+	}
+	dir := path.Dir(files[0])
+	names := make([]string, 0, len(files))
+	for _, f := range files {
+		if path.Dir(f) != dir {
+			return strings.Join(files, ", ")
+		}
+		names = append(names, path.Base(f))
+	}
+	return dir + " · " + strings.Join(names, ", ")
 }
 
 // composePill is a status pill: a dot and a text in a tint, on a light
@@ -205,10 +275,11 @@ func composePill(c *ui.Context, tint ui.Color, text string) {
 }
 
 // composeProject is the project p: its name, how many of its containers
-// run and the compose files it was started with, with its containers
-// under it once it is opened. A right click on it opens the menu of what
-// can be done to the whole project; one on one of its containers opens
-// that container's own menu, the innermost one taking the click.
+// run, what they use and the compose files it was started with, with
+// its containers under it once it is opened. A right click on it opens
+// the menu of what can be done to the whole project; one on one of its
+// containers opens that container's own menu, the innermost one taking
+// the click.
 func (a *App) composeProject(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, p session.ComposeProject) {
 	d := a.docker
 	open := d.composeOpen[p.Name]
@@ -236,9 +307,13 @@ func (a *App) composeProject(c *ui.Context, m locales.Messages, tok theme.Tokens
 		ui.Row(c).Width(composeStatusWidth).Shrink(0).AlignItems(ui.Center).Children(func() {
 			composeProjectStatus(c, m, tok, p)
 		})
-		files := orDash(m, strings.Join(p.ConfigFiles, ", "))
+		ui.Row(c).Width(composeUsageWidth).Shrink(0).AlignItems(ui.Center).Children(func() {
+			usage := orDash(m, composeUsageText(p, d.stats))
+			ui.Text(c, usage).FontSize(theme.Caption).TextColor(tok.TextMuted).Shrink(1).MinWidth(0).SingleLine()
+		})
+		files := orDash(m, composeFilesShort(p.ConfigFiles))
 		ui.Text(c, files).Font(a.termFamily()).FontSize(theme.Footnote).TextColor(tok.TextMuted).
-			Grow(1).Shrink(1).MinWidth(0).SingleLine().Tooltip(files)
+			Grow(1).Shrink(1).MinWidth(0).SingleLine().Tooltip(orDash(m, strings.Join(p.ConfigFiles, ", ")))
 	})
 	a.contextMenu(row, func() []menuEntry { return a.composeEntries(m, r, p) })
 	if !open {
@@ -270,9 +345,9 @@ func composeProjectStatus(c *ui.Context, m locales.Messages, tok theme.Tokens, p
 }
 
 // composeContainer is a container of the project above it: its service
-// and name, how it runs with what it uses while it runs, and the ports
-// it publishes, as the containers list shows them. It is keyed by its
-// own ID: the rows of every project share one parent, so an index would
+// and name, how it runs, what it uses while it runs and the ports it
+// publishes, as the containers list shows them. It is keyed by its own
+// ID: the rows of every project share one parent, so an index would
 // give the n-th row of each project the same element, and one hover them
 // all.
 func (a *App) composeContainer(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, ct session.Container) {
@@ -286,12 +361,16 @@ func (a *App) composeContainer(c *ui.Context, m locales.Messages, tok theme.Toke
 			}
 			ui.Text(c, ct.Name).FontSize(theme.Footnote).FontWeight(500).Grow(1).Shrink(1).MinWidth(0).SingleLine().Tooltip(ct.Name)
 		})
-		ui.Row(c).Width(composeStatusWidth).Shrink(0).Gap(8).AlignItems(ui.Center).Children(func() {
+		ui.Row(c).Width(composeStatusWidth).Shrink(0).AlignItems(ui.Center).Children(func() {
 			composePill(c, stateTint(tok, ct.State), dockerStateText(m, ct.State))
+		})
+		ui.Row(c).Width(composeUsageWidth).Shrink(0).AlignItems(ui.Center).Children(func() {
+			usage := ""
 			if st, ok := d.stats[ct.ID]; ok {
-				ui.Text(c, st.CPU+" · "+dockerMem(st.MemUsage, st.MemLimit)).FontSize(theme.Caption).
-					TextColor(tok.TextMuted).Shrink(1).MinWidth(0).SingleLine()
+				usage = st.CPU + " · " + dockerMem(st.MemUsage, st.MemLimit)
 			}
+			ui.Text(c, orDash(m, usage)).FontSize(theme.Caption).TextColor(tok.TextMuted).
+				Shrink(1).MinWidth(0).SingleLine()
 		})
 		dockerPortPills(c, m, tok, ct.Ports)
 	})
