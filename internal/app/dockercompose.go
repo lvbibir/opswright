@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/editor"
+	"github.com/lvbibir/opswright/internal/codehl"
 	"github.com/lvbibir/opswright/internal/icons"
 	"github.com/lvbibir/opswright/internal/session"
 	"github.com/lvbibir/opswright/internal/theme"
@@ -328,6 +330,31 @@ func composeConfigText(files []session.ComposeFile) string {
 	return b.String()
 }
 
+// composeCode is the text of one configuration file as the spans of its
+// code (internal/codehl), which the sheet keeps while it shows: the
+// frames do not tokenize the file again, and do it again only when the
+// text or the appearance it was made in changes.
+type composeCode struct {
+	text  string
+	dark  bool
+	spans []ui.Span
+}
+
+// composeSpans is the file i of the configuration sheet as code, in the
+// language its path says and the colors of the window's theme. A file not
+// made yet has no spans, which Spans never returns.
+func composeSpans(c *ui.Context, d *dockerState, i int, f session.ComposeFile) []ui.Span {
+	dark := c.Theme().Dark
+	if len(d.cfgCode) != len(d.cfgFiles) {
+		d.cfgCode = make([]composeCode, len(d.cfgFiles))
+	}
+	code := &d.cfgCode[i]
+	if code.spans == nil || code.text != f.Text || code.dark != dark {
+		*code = composeCode{text: f.Text, dark: dark, spans: codehl.Spans(f.Text, f.Path, editor.DefaultTheme(c.Theme()))}
+	}
+	return code.spans
+}
+
 // composeConfigView is the sheet of a project's configuration files, as
 // they are on the server.
 func (a *App) composeConfigView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
@@ -367,7 +394,7 @@ func (a *App) composeConfigView(c *ui.Context, m locales.Messages, tok theme.Tok
 								ui.Text(c, m.DockerComposeReadFailed(f.Path, f.Err)).FontSize(theme.Footnote).TextColor(tok.Warning)
 								return
 							}
-							ui.Text(c, f.Text).Font(fam).FontSize(theme.Caption).Selectable()
+							ui.RichText(c, composeSpans(c, d, i, f)...).Font(fam).FontSize(theme.Caption).Selectable()
 							if f.Truncated {
 								ui.Text(c, m.DockerComposeTruncated()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 							}

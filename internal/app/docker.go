@@ -114,6 +114,9 @@ type dockerState struct {
 	cfgName  string
 	cfgFiles []session.ComposeFile
 	cfgBusy  bool
+	// cfgCode is what the sheet shows of each of those files, as code:
+	// made once for the text and the appearance it was made in.
+	cfgCode []composeCode
 	// The taking down asked about: the project and the compose files it
 	// was started with.
 	confirmDown      string
