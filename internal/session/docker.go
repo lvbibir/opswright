@@ -150,6 +150,95 @@ func ParseDockerList(out []byte) (DockerInfo, error) {
 	return d, nil
 }
 
+// Network is a Docker network as docker network ls lists it. Subnet is
+// what its IPAM hands out, which the listing does not print: it is
+// filled from docker network inspect, and empty when that says nothing.
+type Network struct {
+	ID     string `json:"ID"`
+	Name   string `json:"Name"`
+	Driver string `json:"Driver"`
+	Scope  string `json:"Scope"`
+	Subnet string
+}
+
+// Volume is a Docker volume as docker volume ls lists it.
+type Volume struct {
+	Name       string `json:"Name"`
+	Driver     string `json:"Driver"`
+	Mountpoint string `json:"Mountpoint"`
+	Scope      string `json:"Scope"`
+}
+
+// DockerResources is what DockerResourceList read.
+type DockerResources struct {
+	Networks []Network
+	Volumes  []Volume
+}
+
+// dockerResourceScript prints the networks (@N, one JSON object a line)
+// and the volumes (@V, one JSON object a line) of the server, and the
+// address ranges the networks hand out (@S, a network's name and its
+// subnets), which the listing does not print. It is a command of its
+// own, and not a part of the list script: a server whose networks or
+// volumes cannot be listed still lists its containers and its images.
+// The subnets are a second command, which may fail on its own: the
+// networks stand without them. It reads them by name, which the listing
+// and the inspect agree on.
+const dockerResourceScript = dockerPrelude + `echo @N
+$D network ls --format "{{json .}}" || exit 1
+echo @S
+$D network inspect --format "{{.Name}} {{range .IPAM.Config}}{{.Subnet}} {{end}}" $($D network ls -q 2>/dev/null) 2>/dev/null
+echo @V
+$D volume ls --format "{{json .}}" || exit 1`
+
+// ParseDockerResources reads the output of the resource script.
+func ParseDockerResources(out []byte) (DockerResources, error) {
+	var d DockerResources
+	parts, ok := dockerSections(out, "@N", "@S", "@V")
+	if !ok {
+		return d, errors.New("session: unreadable docker output")
+	}
+	subnets := map[string]string{}
+	for line := range strings.Lines(parts["@S"]) {
+		fields := strings.Fields(line)
+		if len(fields) < 2 {
+			continue
+		}
+		subnets[fields[0]] = strings.Join(fields[1:], ", ")
+	}
+	for line := range strings.Lines(parts["@N"]) {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var n Network
+		if json.Unmarshal([]byte(line), &n) == nil && n.ID != "" {
+			n.Subnet = subnets[n.Name]
+			d.Networks = append(d.Networks, n)
+		}
+	}
+	for line := range strings.Lines(parts["@V"]) {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "{") {
+			continue
+		}
+		var v Volume
+		if json.Unmarshal([]byte(line), &v) == nil && v.Name != "" {
+			d.Volumes = append(d.Volumes, v)
+		}
+	}
+	return d, nil
+}
+
+// DockerResourceList reads the networks and the volumes of a target.
+func DockerResourceList(ctx context.Context, r Runner) (DockerResources, error) {
+	out, err := runDocker(ctx, r, dockerResourceScript)
+	if err != nil {
+		return DockerResources{}, err
+	}
+	return ParseDockerResources(out)
+}
+
 // runDocker runs script under sh, args its $1 …, its stdout returned and
 // its stderr in the error of a failure. The args are checked references
 // (DockerRefOK), which hold no quote.

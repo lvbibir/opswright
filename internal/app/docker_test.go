@@ -47,6 +47,16 @@ func (d *dockerExec) run(ch ssh.Channel, cmd string) int {
 @I
 {"ID":"sha256:5ca1ab1e0000","Repository":"nginx","Tag":"1.27","Size":"187MB","CreatedSince":"3 weeks ago"}
 `)
+	case strings.Contains(cmd, "network ls"):
+		io.WriteString(ch, `@N
+{"ID":"f8140e66cacf","Name":"blog_blog_net","Driver":"bridge","Scope":"local"}
+{"ID":"535279496aa8","Name":"host","Driver":"host","Scope":"local"}
+@S
+blog_blog_net 172.19.0.0/16
+host
+@V
+{"Name":"db","Driver":"local","Mountpoint":"/var/lib/docker/volumes/db/_data","Scope":"local"}
+`)
 	case strings.Contains(cmd, "logs --tail"):
 		io.WriteString(ch, "listening on :80\n")
 	// The readings and the memory limits are one command, told apart from
@@ -208,6 +218,39 @@ func TestDockerPanel(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, "Delete")
 	waitFor(t, tt, "rmi", func() bool { return ex.did("rmi", "sha256:5ca1ab1e0000") })
+}
+
+// TestDockerResources: the Docker window reads the networks and the
+// volumes of the host beside its containers and its images, and each of
+// them has a view of its own.
+func TestDockerResources(t *testing.T) {
+	ex := &dockerExec{}
+	srv := startMetricSrv(t, ex.run)
+	a, tt := newTestApp(t)
+	tt.SetSize(1400, 900)
+	connected(t, a, tt, srv)
+	a.ToggleDocker()
+	tt.Frame()
+	waitFor(t, tt, "the networks and the volumes", func() bool { return a.docker.resRead })
+	res := a.docker.res
+	if len(res.Networks) != 2 || len(res.Volumes) != 1 {
+		t.Fatalf("%+v", res)
+	}
+	if n := res.Networks[0]; n.Name != "blog_blog_net" || n.Subnet != "172.19.0.0/16" || n.Driver != "bridge" || n.Scope != "local" {
+		t.Errorf("blog_blog_net %+v", n)
+	}
+	if n := res.Networks[1]; n.Name != "host" || n.Subnet != "" {
+		t.Errorf("host %+v", n)
+	}
+	if v := res.Volumes[0]; v.Name != "db" || v.Mountpoint != "/var/lib/docker/volumes/db/_data" {
+		t.Errorf("db %+v", v)
+	}
+	// The views of the volumes, the networks and the images draw from
+	// what was read.
+	for _, view := range []int{3, 4, 2} {
+		a.docker.view = view
+		tt.Frame()
+	}
 }
 
 // TestDockerCells: the words the container list shows for a container's

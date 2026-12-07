@@ -1,6 +1,7 @@
 package session
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,6 +65,113 @@ esac`)
 	}
 	if d.Images[0].Ref() != "nginx:1.27" || d.Images[1].Ref() != "sha2" {
 		t.Errorf("refs %q %q", d.Images[0].Ref(), d.Images[1].Ref())
+	}
+}
+
+// TestDockerResourceScript runs the resource script on a fake docker and
+// reads the networks, the subnets an inspect adds to them and the
+// volumes it prints.
+func TestDockerResourceScript(t *testing.T) {
+	env := fakeDocker(t, `case "$1" in
+version) echo 27.1.0;;
+network) case "$*" in
+  *inspect*) echo "blog_blog_net 172.19.0.0/16 fd00:dead::/64 "
+    echo "host ";;
+  *-q*) echo f8140e66cacf
+    echo 535279496aa8;;
+  *) echo '{"ID":"f8140e66cacf","Name":"blog_blog_net","Driver":"bridge","Scope":"local"}'
+    echo '{"ID":"535279496aa8","Name":"host","Driver":"host","Scope":"local"}';;
+  esac;;
+volume) echo '{"Name":"db","Driver":"local","Mountpoint":"/var/lib/docker/volumes/db/_data","Scope":"local"}'
+    echo '{"Name":"cache","Driver":"local","Mountpoint":"/var/lib/docker/volumes/cache/_data"}';;
+esac`)
+	cmd := exec.Command("sh", "-c", dockerResourceScript)
+	cmd.Env = env
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	d, err := ParseDockerResources(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Networks) != 2 || len(d.Volumes) != 2 {
+		t.Fatalf("%+v", d)
+	}
+	// A network hands out every range it has, and one with no IPAM of its
+	// own (host, none) has none.
+	if n := d.Networks[0]; n.Name != "blog_blog_net" || n.Driver != "bridge" || n.Scope != "local" ||
+		n.ID != "f8140e66cacf" || n.Subnet != "172.19.0.0/16, fd00:dead::/64" {
+		t.Errorf("blog_blog_net %+v", n)
+	}
+	if n := d.Networks[1]; n.Name != "host" || n.Subnet != "" {
+		t.Errorf("host %+v", n)
+	}
+	if v := d.Volumes[0]; v.Name != "db" || v.Mountpoint != "/var/lib/docker/volumes/db/_data" || v.Scope != "local" {
+		t.Errorf("db %+v", v)
+	}
+	if v := d.Volumes[1]; v.Name != "cache" || v.Scope != "" {
+		t.Errorf("cache %+v", v)
+	}
+}
+
+// TestDockerResourceScriptNoSubnets: a server whose networks cannot be
+// inspected still lists them, without their subnets.
+func TestDockerResourceScriptNoSubnets(t *testing.T) {
+	env := fakeDocker(t, `case "$1" in
+version) echo 27.1.0;;
+network) case "$*" in
+  *inspect*) echo "Error: no such network" >&2; exit 1;;
+  *-q*) echo 535279496aa8;;
+  *) echo '{"ID":"535279496aa8","Name":"bridge","Driver":"bridge","Scope":"local"}';;
+  esac;;
+volume) ;;
+esac`)
+	cmd := exec.Command("sh", "-c", dockerResourceScript)
+	cmd.Env = env
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	d, err := ParseDockerResources(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Networks) != 1 || d.Networks[0].Name != "bridge" || d.Networks[0].Subnet != "" || len(d.Volumes) != 0 {
+		t.Errorf("%+v", d)
+	}
+	if _, err := ParseDockerResources([]byte("Error: something went wrong\n")); err == nil {
+		t.Error("output without a listing read")
+	}
+}
+
+// TestDockerResourceScriptEmpty: a server with no network and no volume
+// reads as empty. The inspect it has nothing to ask about fails on its
+// own, and nothing of it reaches the script's stderr, which a reading
+// takes for a failure.
+func TestDockerResourceScriptEmpty(t *testing.T) {
+	env := fakeDocker(t, `case "$1" in
+version) echo 27.1.0;;
+network) case "$*" in
+  *inspect*) echo "requires at least 1 argument" >&2; exit 1;;
+  esac;;
+esac`)
+	cmd := exec.Command("sh", "-c", dockerResourceScript)
+	cmd.Env = env
+	var out, errb bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errb
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("%v: %s", err, errb.String())
+	}
+	if errb.Len() != 0 {
+		t.Errorf("the script wrote to stderr: %s", errb.String())
+	}
+	d, err := ParseDockerResources(out.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Networks) != 0 || len(d.Volumes) != 0 {
+		t.Errorf("%+v", d)
 	}
 }
 

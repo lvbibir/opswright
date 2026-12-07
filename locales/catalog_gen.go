@@ -10444,6 +10444,96 @@ func (msgs Messages) DockerComposeFailed(detail string) string {
 	return Catalog.Format(msgs.locale, "dockerComposeFailed", map[string]any{"detail": detail})
 }
 
+// DockerTabVolumes says "Volumes ({count})"
+// in the language the app shows.
+func DockerTabVolumes(count string) string { return In(i18n.Locale()).DockerTabVolumes(count) }
+
+// DockerTabVolumes says "Volumes ({count})"
+// in the language of msgs.
+func (msgs Messages) DockerTabVolumes(count string) string {
+	return Catalog.Format(msgs.locale, "dockerTabVolumes", map[string]any{"count": count})
+}
+
+// DockerTabNetworks says "Networks ({count})"
+// in the language the app shows.
+func DockerTabNetworks(count string) string { return In(i18n.Locale()).DockerTabNetworks(count) }
+
+// DockerTabNetworks says "Networks ({count})"
+// in the language of msgs.
+func (msgs Messages) DockerTabNetworks(count string) string {
+	return Catalog.Format(msgs.locale, "dockerTabNetworks", map[string]any{"count": count})
+}
+
+// DockerNoVolumes says "No volumes on this server."
+// in the language the app shows.
+func DockerNoVolumes() string { return In(i18n.Locale()).DockerNoVolumes() }
+
+// DockerNoVolumes says "No volumes on this server."
+// in the language of msgs.
+func (msgs Messages) DockerNoVolumes() string {
+	return Catalog.Format(msgs.locale, "dockerNoVolumes", nil)
+}
+
+// DockerNoNetworks says "No networks on this server."
+// in the language the app shows.
+func DockerNoNetworks() string { return In(i18n.Locale()).DockerNoNetworks() }
+
+// DockerNoNetworks says "No networks on this server."
+// in the language of msgs.
+func (msgs Messages) DockerNoNetworks() string {
+	return Catalog.Format(msgs.locale, "dockerNoNetworks", nil)
+}
+
+// DockerColID says "ID"
+// in the language the app shows.
+func DockerColID() string { return In(i18n.Locale()).DockerColID() }
+
+// DockerColID says "ID"
+// in the language of msgs.
+func (msgs Messages) DockerColID() string {
+	return Catalog.Format(msgs.locale, "dockerColID", nil)
+}
+
+// DockerColSubnet says "Subnet"
+// in the language the app shows.
+func DockerColSubnet() string { return In(i18n.Locale()).DockerColSubnet() }
+
+// DockerColSubnet says "Subnet"
+// in the language of msgs.
+func (msgs Messages) DockerColSubnet() string {
+	return Catalog.Format(msgs.locale, "dockerColSubnet", nil)
+}
+
+// DockerColDriver says "Driver"
+// in the language the app shows.
+func DockerColDriver() string { return In(i18n.Locale()).DockerColDriver() }
+
+// DockerColDriver says "Driver"
+// in the language of msgs.
+func (msgs Messages) DockerColDriver() string {
+	return Catalog.Format(msgs.locale, "dockerColDriver", nil)
+}
+
+// DockerColScope says "Scope"
+// in the language the app shows.
+func DockerColScope() string { return In(i18n.Locale()).DockerColScope() }
+
+// DockerColScope says "Scope"
+// in the language of msgs.
+func (msgs Messages) DockerColScope() string {
+	return Catalog.Format(msgs.locale, "dockerColScope", nil)
+}
+
+// DockerColMountpoint says "Mountpoint"
+// in the language the app shows.
+func DockerColMountpoint() string { return In(i18n.Locale()).DockerColMountpoint() }
+
+// DockerColMountpoint says "Mountpoint"
+// in the language of msgs.
+func (msgs Messages) DockerColMountpoint() string {
+	return Catalog.Format(msgs.locale, "dockerColMountpoint", nil)
+}
+
 // StartupCommands says "Startup commands"
 // in the language the app shows.
 func StartupCommands() string { return In(i18n.Locale()).StartupCommands() }

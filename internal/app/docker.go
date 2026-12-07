@@ -50,7 +50,8 @@ type dockerState struct {
 	stats        map[string]session.ContainerStats
 	statsRunning bool
 	statsAt      time.Time
-	// view is the segment shown: 0 the containers, 1 the images.
+	// view is the segment shown: 0 the containers, 1 the compose
+	// projects, 2 the images, 3 the volumes, 4 the networks.
 	view int
 	// host is the host the window reads, kept for opening a shell in a
 	// container on it (dockerShell).
@@ -59,6 +60,8 @@ type dockerState struct {
 	imgSel     int
 	ctrList    ui.ListState
 	imgList    ui.ListState
+	volList    ui.ListState
+	netList    ui.ListState
 	ctrSort    ui.SortOrder // the column the containers are sorted by, none for docker's own order
 	busy       string       // the ID being acted on, "" for none
 	confirm    bool         // the removal is asked about
@@ -98,6 +101,14 @@ type dockerState struct {
 	// composeBusy is the project being acted on, "" for none.
 	composeOpen map[string]bool
 	composeBusy string
+	// The networks and the volumes of the same host, read of their own
+	// (`docker network ls` and `docker volume ls`, with the subnets an
+	// inspect adds to the networks): a reading the lists do not wait for.
+	res        session.DockerResources
+	resRead    bool
+	resRunning bool
+	resAt      time.Time
+	resErr     error
 	// The sheet of the configuration files of the project cfgName.
 	cfgOpen  bool
 	cfgName  string
@@ -133,6 +144,7 @@ func (a *App) readDocker(c *ui.Context, src *conn, r session.Runner, now bool) {
 		d.detailOpen, d.detailRunning = false, false
 		d.imgOpen, d.imgRunning = false, false
 		d.compose, d.composeRead, d.composeRunning, d.composeAt, d.composeErr = nil, false, false, time.Time{}, nil
+		d.res, d.resRead, d.resRunning, d.resAt, d.resErr = session.DockerResources{}, false, false, time.Time{}, nil
 		d.composeOpen, d.composeBusy = nil, ""
 		d.cfgOpen, d.confirmDown, d.confirmDownFiles = false, "", nil
 	}
@@ -187,6 +199,37 @@ func (a *App) readDockerStats(c *ui.Context, r session.Runner, now bool) {
 				return
 			}
 			d.statsRunning, d.stats = false, stats
+		})
+	}()
+}
+
+// readDockerResources lists the networks and the volumes of the host r
+// reads when it is time. It is a reading of its own, like the compose
+// projects': the other views show without it, and a server whose
+// networks or volumes cannot be listed shows none of them.
+func (a *App) readDockerResources(c *ui.Context, r session.Runner, now bool) {
+	d := a.docker
+	if d.resRunning {
+		return
+	}
+	if wait := dockerEvery - c.Now().Sub(d.resAt); !now && !d.resAt.IsZero() && wait > 0 {
+		c.After(wait)
+		return
+	}
+	d.resRunning, d.resAt = true, c.Now()
+	gen := d.gen
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), dockerTimeout)
+		res, err := session.DockerResourceList(ctx, r)
+		cancel()
+		a.post(func() {
+			if d.gen != gen {
+				return
+			}
+			d.resRunning, d.resErr = false, err
+			if err == nil {
+				d.res, d.resRead = res, true
+			}
 		})
 	}()
 }
@@ -262,7 +305,7 @@ func (a *App) dockerShell(hostID, ref string) {
 // dockerState is the Docker window's state, made on first use.
 func (a *App) dockerState() *dockerState {
 	if a.docker == nil {
-		a.docker = &dockerState{ctrSel: -1, imgSel: -1, ctrList: ui.ListState{RoundRows: true}, imgList: ui.ListState{RoundRows: true}}
+		a.docker = &dockerState{ctrSel: -1, imgSel: -1, ctrList: ui.ListState{RoundRows: true}, imgList: ui.ListState{RoundRows: true}, volList: ui.ListState{RoundRows: true}, netList: ui.ListState{RoundRows: true}}
 	}
 	return a.docker
 }
@@ -343,7 +386,8 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, c
 	d.host = src.host.ID
 	a.readDocker(c, src, r, false)
 	a.readCompose(c, r, false) // its own view shows them, and counts them
-	if d.view != 2 {
+	a.readDockerResources(c, r, false)
+	if d.view < 2 {
 		a.readDockerStats(c, r, false) // the containers and the compose view show them
 	}
 	groups := session.ComposeGroups(d.compose, d.info.Containers)
@@ -351,7 +395,9 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, c
 		formSegmented(c.Key("dockerview"), &d.view, false,
 			m.DockerContainers(strconv.Itoa(len(d.info.Containers))),
 			m.DockerComposeProjects(strconv.Itoa(len(groups))),
-			m.DockerImages(strconv.Itoa(len(d.info.Images)))).
+			m.DockerImages(strconv.Itoa(len(d.info.Images))),
+			m.DockerTabVolumes(strconv.Itoa(len(d.res.Volumes))),
+			m.DockerTabNetworks(strconv.Itoa(len(d.res.Networks)))).
 			Label(m.DockerManager()).Grow(1)
 		if d.running {
 			ui.Spinner(c)
@@ -361,6 +407,7 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, c
 			a.readDocker(c, src, r, true)
 			a.readDockerStats(c, r, true)
 			a.readCompose(c, r, true)
+			a.readDockerResources(c, r, true)
 		}
 	})
 	switch {
@@ -385,8 +432,12 @@ func (a *App) dockerPanel(c *ui.Context, m locales.Messages, tok theme.Tokens, c
 		a.containersView(c, m, tok, r)
 	case 1:
 		a.composeView(c, m, tok, r, groups)
-	default:
+	case 2:
 		a.imagesView(c, m, tok, r)
+	case 3:
+		a.volumesView(c, m, tok)
+	default:
+		a.networksView(c, m, tok)
 	}
 }
 
@@ -772,7 +823,12 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, r 
 		d.imgSel = -1
 	}
 	d.imgList.Selected = &d.imgSel
-	cols := []ui.TableColumn{{Title: m.DockerColImage(), MinWidth: 120}, {Title: m.ColSize(), Width: 72, Align: ui.End}, {Title: m.DockerColCreated(), Width: 110}}
+	cols := []ui.TableColumn{
+		{Title: m.DockerColImage(), MinWidth: 120},
+		{Title: m.DockerColID(), Width: 110},
+		{Title: m.ColSize(), Width: 72, Align: ui.End},
+		{Title: m.DockerColCreated(), Width: 110},
+	}
 	tbl := ui.Table(c.Key("images"), &d.imgList, cols, len(is), func(row, col int) {
 		im := is[row]
 		muted := tok.TextMuted
@@ -782,11 +838,13 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, r 
 		cell := ui.Row(c).AlignItems(ui.Center).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
 			switch col {
 			case 0:
-				ui.Text(c, im.Ref()).FontSize(theme.Footnote).SingleLine().Tooltip(im.Ref() + " · " + shortID(im.ID))
+				ui.Text(c, im.Ref()).FontSize(theme.Footnote).SingleLine().Tooltip(im.Ref())
 			case 1:
+				ui.Text(c, shortID(im.ID)).FontSize(theme.Footnote).TextColor(muted).SingleLine()
+			case 2:
 				ui.Spacer(c)
 				ui.Text(c, im.Size).FontSize(theme.Footnote).TextColor(muted).SingleLine()
-			case 2:
+			case 3:
 				ui.Text(c, im.Created).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			}
 		})
@@ -798,6 +856,99 @@ func (a *App) imagesView(c *ui.Context, m locales.Messages, tok theme.Tokens, r 
 	if d.imgSel < 0 {
 		panelNote(c, tok, m.DockerPickImage())
 	}
+}
+
+// dockerResourceWait is what the volumes and the networks views show
+// while they have nothing to draw: the failure of the reading, the
+// reading itself, or the note that the server has none of them. It
+// reports whether the view goes on to its table.
+func dockerResourceWait(c *ui.Context, m locales.Messages, tok theme.Tokens, d *dockerState, n int, none string) bool {
+	switch {
+	case d.resErr != nil:
+		panelNote(c, tok, dockerErrText(m, d.resErr))
+	case !d.resRead:
+		ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
+			ui.Spinner(c)
+			panelNote(c, tok, m.MonitorWaiting())
+		})
+	case n == 0:
+		panelNote(c, tok, none)
+	default:
+		return true
+	}
+	return false
+}
+
+// dockerCell is a cell of the volumes and the networks tables: one line
+// of text, with the whole of it in a tooltip where the column may cut it
+// short (none for an empty one).
+func dockerCell(c *ui.Context, text, tip string, muted ui.Color) ui.Element {
+	return ui.Text(c, text).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(tip)
+}
+
+// volumesView is the volumes of the host: the name, where it is on the
+// server, its driver and its scope. It is read only.
+func (a *App) volumesView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+	d := a.docker
+	vs := d.res.Volumes
+	if !dockerResourceWait(c, m, tok, d, len(vs), m.DockerNoVolumes()) {
+		return
+	}
+	cols := []ui.TableColumn{
+		{Title: m.ColName(), MinWidth: 160},
+		{Title: m.DockerColMountpoint(), MinWidth: 220},
+		{Title: m.DockerColDriver(), Width: 100},
+		{Title: m.DockerColScope(), Width: 90},
+	}
+	ui.Table(c.Key("volumes"), &d.volList, cols, len(vs), func(row, col int) {
+		v := vs[row]
+		ui.Row(c).AlignItems(ui.Center).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
+			switch col {
+			case 0:
+				dockerCell(c, v.Name, v.Name, tok.Text)
+			case 1:
+				dockerCell(c, orDash(m, v.Mountpoint), v.Mountpoint, tok.TextMuted)
+			case 2:
+				dockerCell(c, orDash(m, v.Driver), "", tok.TextMuted)
+			case 3:
+				dockerCell(c, orDash(m, v.Scope), "", tok.TextMuted)
+			}
+		})
+	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
+}
+
+// networksView is the networks of the host: the name, the address ranges
+// it hands out, its ID, its driver and its scope. It is read only.
+func (a *App) networksView(c *ui.Context, m locales.Messages, tok theme.Tokens) {
+	d := a.docker
+	ns := d.res.Networks
+	if !dockerResourceWait(c, m, tok, d, len(ns), m.DockerNoNetworks()) {
+		return
+	}
+	cols := []ui.TableColumn{
+		{Title: m.ColName(), MinWidth: 160},
+		{Title: m.DockerColSubnet(), MinWidth: 140},
+		{Title: m.DockerColID(), Width: 110},
+		{Title: m.DockerColDriver(), Width: 100},
+		{Title: m.DockerColScope(), Width: 90},
+	}
+	ui.Table(c.Key("networks"), &d.netList, cols, len(ns), func(row, col int) {
+		n := ns[row]
+		ui.Row(c).AlignItems(ui.Center).Grow(1).MinWidth(0).AlignSelf(ui.Stretch).Children(func() {
+			switch col {
+			case 0:
+				dockerCell(c, n.Name, n.Name, tok.Text)
+			case 1:
+				dockerCell(c, orDash(m, n.Subnet), n.Subnet, tok.TextMuted)
+			case 2:
+				dockerCell(c, shortID(n.ID), "", tok.TextMuted)
+			case 3:
+				dockerCell(c, orDash(m, n.Driver), "", tok.TextMuted)
+			case 4:
+				dockerCell(c, orDash(m, n.Scope), "", tok.TextMuted)
+			}
+		})
+	}).Grow(1).Shrink(1).MinHeight(0).FillWidth()
 }
 
 // dockerConfirm asks before a container or an image is removed, or a
