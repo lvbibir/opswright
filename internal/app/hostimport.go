@@ -26,8 +26,14 @@ type hostImport struct {
 	// be given its own in the preview, which this does not follow.
 	action string
 	err    string
-	// picking is set while the system's file dialog is open.
-	picking bool
+	// tplErr is why the template could not be saved. It has a line of its
+	// own, so that downloading a template neither clears nor answers what
+	// the list itself said.
+	tplErr string
+	// picking is set while the system's file dialog is open, saving
+	// while its save dialog is; only one of them is ever set, so that a
+	// second dialog is never opened on top of the first.
+	picking, saving bool
 }
 
 // importRow is one row of the preview.
@@ -486,7 +492,7 @@ func (a *App) importSecrets(r *importRow, h assets.Host, overwrote bool) []keych
 // pickImportFile reads a list from a file the user chooses.
 func (a *App) pickImportFile(m locales.Messages) {
 	f := a.imp
-	if f == nil || f.picking || a.p.PickFile == nil {
+	if f == nil || f.picking || f.saving || a.p.PickFile == nil {
 		return
 	}
 	f.picking = true
@@ -538,14 +544,22 @@ func (a *App) importView(c *ui.Context, m locales.Messages) {
 		// short, so that the buttons stay on it: a list longer than the
 		// space left scrolls instead of pushing them out.
 		ui.Column(c).Gap(12).Width(820).Shrink(1).MinHeight(0).Children(func() {
+			// Without a save dialog there is no template to download, and
+			// nothing to say about one.
+			canSave := a.p.SaveFile != nil
 			ui.Row(c).Gap(12).AlignItems(ui.Center).Children(func() {
 				tile(c, icons.Import, theme.Brand, 36)
 				ui.Column(c).Gap(1).Shrink(1).Grow(1).Children(func() {
 					sheetTitle(c, m.ImportTitle())
 					ui.Text(c, m.ImportHint()).FontSize(theme.Footnote).TextColor(tok.TextMuted)
 				})
+				if canSave {
+					if (IconButton{Icon: icons.Download, Label: m.ImportTemplate(), Disabled: f.saving || f.picking}).Clicked(c, "imp:template") {
+						a.downloadImportTemplate(m)
+					}
+				}
 				if a.p.PickFile != nil {
-					if (IconButton{Icon: icons.OpenFile, Label: m.ImportChooseFile(), Disabled: f.picking}).Clicked(c, "imp:file") {
+					if (IconButton{Icon: icons.OpenFile, Label: m.ImportChooseFile(), Disabled: f.picking || f.saving}).Clicked(c, "imp:file") {
 						a.pickImportFile(m)
 					}
 				}
@@ -553,7 +567,14 @@ func (a *App) importView(c *ui.Context, m locales.Messages) {
 			area := formTextArea(c.Key("imp:text"), &f.text).Placeholder(hostlist.Example).Label(m.ImportTitle()).MinHeight(110)
 			a.importHold.apply(c, f, area)
 			ui.Row(c).Gap(8).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, m.ImportKeys()).FontSize(theme.Caption).TextColor(tok.TextMuted).Grow(1).Shrink(1)
+				ui.Column(c).Gap(2).Grow(1).Shrink(1).MinWidth(0).Children(func() {
+					if canSave {
+						// The template button is an icon: say in words
+						// that it is there, beside the columns it fills.
+						ui.Text(c, m.ImportTemplateHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+					}
+					ui.Text(c, m.ImportKeys()).FontSize(theme.Caption).TextColor(tok.TextMuted)
+				})
 				if pill(c, m.ImportPreview(), false, false, strings.TrimSpace(f.text) == "") {
 					a.parseImport(m)
 				}
@@ -581,10 +602,13 @@ func (a *App) importView(c *ui.Context, m locales.Messages) {
 			if f.err != "" {
 				ui.Text(c, f.err).FontSize(theme.Footnote).TextColor(tok.Danger)
 			}
+			if f.tplErr != "" {
+				ui.Text(c, f.tplErr).FontSize(theme.Footnote).TextColor(tok.Danger)
+			}
 			ui.Box(c).Height(1).FillWidth().Background(tok.Line)
 			ui.Row(c).Gap(8).Children(func() {
 				ui.Spacer(c)
-				if pill(c, m.Cancel(), false, false, false) {
+				if pill(c, m.Cancel(), false, false, f.saving) {
 					a.importing = false
 				}
 				if pill(c, m.ImportButton(strconv.Itoa(n)), true, false, n == 0) {

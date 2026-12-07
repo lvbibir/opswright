@@ -11126,6 +11126,98 @@ func (msgs Messages) ImportIssueField(field string) string {
 	return Catalog.Format(msgs.locale, "importIssueField", map[string]any{"field": field})
 }
 
+// ImportTemplate says "Download template"
+// in the language the app shows.
+func ImportTemplate() string { return In(i18n.Locale()).ImportTemplate() }
+
+// ImportTemplate says "Download template"
+// in the language of msgs.
+func (msgs Messages) ImportTemplate() string {
+	return Catalog.Format(msgs.locale, "importTemplate", nil)
+}
+
+// ImportTemplateHint says "Not sure how to fill it in? Download the template: it has a row for each way a host logs in."
+// in the language the app shows.
+func ImportTemplateHint() string { return In(i18n.Locale()).ImportTemplateHint() }
+
+// ImportTemplateHint says "Not sure how to fill it in? Download the template: it has a row for each way a host logs in."
+// in the language of msgs.
+func (msgs Messages) ImportTemplateHint() string {
+	return Catalog.Format(msgs.locale, "importTemplateHint", nil)
+}
+
+// ImportTemplateDone says "Template saved to {path}"
+// in the language the app shows.
+func ImportTemplateDone(path string) string { return In(i18n.Locale()).ImportTemplateDone(path) }
+
+// ImportTemplateDone says "Template saved to {path}"
+// in the language of msgs.
+func (msgs Messages) ImportTemplateDone(path string) string {
+	return Catalog.Format(msgs.locale, "importTemplateDone", map[string]any{"path": path})
+}
+
+// ImportTemplateFailed says "Couldn't save the template: {reason}"
+// in the language the app shows.
+func ImportTemplateFailed(reason string) string {
+	return In(i18n.Locale()).ImportTemplateFailed(reason)
+}
+
+// ImportTemplateFailed says "Couldn't save the template: {reason}"
+// in the language of msgs.
+func (msgs Messages) ImportTemplateFailed(reason string) string {
+	return Catalog.Format(msgs.locale, "importTemplateFailed", map[string]any{"reason": reason})
+}
+
+// ImportTemplateHead says "Opswright host import template: one host per line. Lines starting with # are ignored. Replace the four examples with …"
+// in the language the app shows.
+func ImportTemplateHead() string { return In(i18n.Locale()).ImportTemplateHead() }
+
+// ImportTemplateHead says "Opswright host import template: one host per line. Lines starting with # are ignored. Replace the four examples with …"
+// in the language of msgs.
+func (msgs Messages) ImportTemplateHead() string {
+	return Catalog.Format(msgs.locale, "importTemplateHead", nil)
+}
+
+// ImportTemplateRoot says "1. root logs in with its own password."
+// in the language the app shows.
+func ImportTemplateRoot() string { return In(i18n.Locale()).ImportTemplateRoot() }
+
+// ImportTemplateRoot says "1. root logs in with its own password."
+// in the language of msgs.
+func (msgs Messages) ImportTemplateRoot() string {
+	return Catalog.Format(msgs.locale, "importTemplateRoot", nil)
+}
+
+// ImportTemplateSu says "2. sysadm logs in with its password and its terminals become root with the root password (su and supassword)."
+// in the language the app shows.
+func ImportTemplateSu() string { return In(i18n.Locale()).ImportTemplateSu() }
+
+// ImportTemplateSu says "2. sysadm logs in with its password and its terminals become root with the root password (su and supassword)."
+// in the language of msgs.
+func (msgs Messages) ImportTemplateSu() string {
+	return Catalog.Format(msgs.locale, "importTemplateSu", nil)
+}
+
+// ImportTemplateGateway says "3. sysadm logs in with its password through a gateway saved here (gateway is its name) and its terminals become root …"
+// in the language the app shows.
+func ImportTemplateGateway() string { return In(i18n.Locale()).ImportTemplateGateway() }
+
+// ImportTemplateGateway says "3. sysadm logs in with its password through a gateway saved here (gateway is its name) and its terminals become root …"
+// in the language of msgs.
+func (msgs Messages) ImportTemplateGateway() string {
+	return Catalog.Format(msgs.locale, "importTemplateGateway", nil)
+}
+
+// ImportTemplateKey says "4. sysadm logs in with a key credential saved here (credential is its name) and its terminals become root with the ro…"
+// in the language the app shows.
+func ImportTemplateKey() string { return In(i18n.Locale()).ImportTemplateKey() }
+
+// ImportTemplateKey says "4. sysadm logs in with a key credential saved here (credential is its name) and its terminals become root with the ro…"
+// in the language of msgs.
+func (msgs Messages) ImportTemplateKey() string {
+	return Catalog.Format(msgs.locale, "importTemplateKey", nil)
+}
+
 // ExportSelected says "Export chosen hosts…"
 // in the language the app shows.
 func ExportSelected() string { return In(i18n.Locale()).ExportSelected() }
