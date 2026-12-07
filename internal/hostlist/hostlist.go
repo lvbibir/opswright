@@ -33,7 +33,7 @@ var (
 
 // Example is the format itself, for the text area's placeholder.
 const Example = "host=192.168.1.10 port=22 user=root password=secret title=web-01\n" +
-	"ip=10.0.0.5 username=admin label=\"db 01\" group=prod gateway=bastion su=1 supassword=rootpw"
+	"ip=10.0.0.5 username=admin credential=prod-key label=\"db 01\" group=prod gateway=bastion su=1 supassword=rootpw"
 
 // Issue is what a line, or a field of it, could not say. Code is one of
 // the codes below; Field names the key it is about, "" for the line.
@@ -68,6 +68,10 @@ type Row struct {
 	// Gateway names the saved gateway the host is reached through, ""
 	// for none; the app matches it against the gateways there are.
 	Gateway string
+	// Credential names the saved credential the host logs in with, ""
+	// for none; the app matches it against the credentials there are.
+	// It is a name only: a credential's secret never goes in a list.
+	Credential string
 	// Su runs the host's terminals as root with su -, waiting for
 	// SuPrompt and typing SuPassword.
 	Su         bool
@@ -255,6 +259,8 @@ func entry(fields []field) Row {
 			row.Group = f.value
 		case "gateway":
 			row.Gateway = f.value
+		case "credential":
+			row.Credential = f.value
 		case "su":
 			row.Su = truthy(f.value)
 		case "suprompt":

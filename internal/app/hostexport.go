@@ -33,7 +33,7 @@ type hostExportForm struct {
 // exportColumns are the CSV's columns, the keys the import reads. A
 // password column goes in after the group ones when the file is to hold
 // secrets.
-var exportColumns = []string{"host", "port", "user", "title", "group", "gateway", "su", "suprompt", "supassword"}
+var exportColumns = []string{"host", "port", "user", "credential", "title", "group", "gateway", "su", "suprompt", "supassword"}
 
 // exportSecretColumns are inserted into exportColumns when the file is to
 // hold secrets.
@@ -50,12 +50,14 @@ func (a *App) openHostExport() {
 
 // exportCSV is the chosen hosts as a CSV host list. Passwords go in only
 // when the sheet's box is ticked; a host without one leaves its cell
-// blank. A byte order mark starts it and its lines end CR LF, so that a
-// spreadsheet reads it as UTF-8 whatever the machine's code page is.
+// blank. A host that logs in with a credential is written with that
+// credential's name, never its secret. A byte order mark starts it and
+// its lines end CR LF, so that a spreadsheet reads it as UTF-8 whatever
+// the machine's code page is.
 func (a *App) exportCSV(f *hostExportForm) ([]byte, error) {
 	cols := exportColumns
 	if f.secrets {
-		cols = append(append([]string(nil), cols[:5]...), append(exportSecretColumns, cols[5:]...)...)
+		cols = append(append([]string(nil), cols[:6]...), append(exportSecretColumns, cols[6:]...)...)
 	}
 	var buf bytes.Buffer
 	buf.WriteString("\ufeff")
@@ -71,6 +73,11 @@ func (a *App) exportCSV(f *hostExportForm) ([]byte, error) {
 			"user":  h.User,
 			"title": h.Name,
 			"group": h.Group,
+		}
+		if h.Auth == assets.AuthCredential {
+			if cr, ok := a.store.Credential(h.CredentialID); ok {
+				row["credential"] = cr.Name
+			}
 		}
 		if gw, ok := a.store.Gateway(h.GatewayID); ok {
 			row["gateway"] = gw.Label()

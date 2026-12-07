@@ -8,7 +8,7 @@ import (
 
 func TestParseText(t *testing.T) {
 	rows, err := Parse([]byte("# a comment\n" +
-		"host=192.168.1.10 port=2222 user=root password=s3cret title=web-01 group=prod gateway=bastion su=1 supassword=rootpw\n" +
+		"host=192.168.1.10 port=2222 user=root password=s3cret credential=prod-key title=web-01 group=prod gateway=bastion su=1 supassword=rootpw\n" +
 		"ip=10.0.0.5 username=admin label=\"db 01\"\n" +
 		"\n" +
 		"host=10.0.0.9\n"))
@@ -21,11 +21,13 @@ func TestParseText(t *testing.T) {
 	first := rows[0]
 	if first.Address != "192.168.1.10" || first.Port != 2222 || first.User != "root" ||
 		first.Name != "web-01" || first.Group != "prod" || first.Gateway != "bastion" || !first.Su ||
+		first.Credential != "prod-key" ||
 		string(first.Password) != "s3cret" || string(first.SuPassword) != "rootpw" || !first.OK() {
 		t.Fatalf("first %+v", first)
 	}
 	second := rows[1]
-	if second.Address != "10.0.0.5" || second.User != "admin" || second.Name != "db 01" || second.Port != 22 || second.Su {
+	if second.Address != "10.0.0.5" || second.User != "admin" || second.Name != "db 01" || second.Port != 22 || second.Su ||
+		second.Credential != "" {
 		t.Fatalf("second %+v", second)
 	}
 	if rows[2].Port != 22 || !rows[2].OK() {
@@ -78,12 +80,13 @@ func TestParseCSV(t *testing.T) {
 			}
 		})
 	}
-	rows, err := Parse([]byte("host,port,user,password,title,group,gateway,su,supassword\n10.0.0.1,22,root,pw,web,prod,bastion,true,rootpw\n"))
+	rows, err := Parse([]byte("host,port,user,password,credential,title,group,gateway,su,supassword\n10.0.0.1,22,root,pw,prod-key,web,prod,bastion,true,rootpw\n"))
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("rows %v %v", rows, err)
 	}
 	r := rows[0]
 	if r.Address != "10.0.0.1" || r.Port != 22 || r.User != "root" || string(r.Password) != "pw" ||
+		r.Credential != "prod-key" ||
 		r.Name != "web" || r.Group != "prod" || r.Gateway != "bastion" || !r.Su || string(r.SuPassword) != "rootpw" {
 		t.Fatalf("row %+v", r)
 	}

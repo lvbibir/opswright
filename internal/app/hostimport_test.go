@@ -280,9 +280,9 @@ func TestImportRoundTripUpdates(t *testing.T) {
 		t.Fatal(err)
 	}
 	// What the user does to it: give it a password, and a su password.
-	list := strings.Replace(string(out), "host,port,user,title,group,gateway,su,suprompt,supassword\r\n",
-		"host,port,user,title,group,gateway,su,suprompt,supassword,password\r\n", 1)
-	list = strings.Replace(list, "10.0.0.1,22,root,web,prod,,,,\r\n", "10.0.0.1,22,root,web,prod,,1,,rootpw,s3cret\r\n", 1)
+	list := strings.Replace(string(out), "host,port,user,credential,title,group,gateway,su,suprompt,supassword\r\n",
+		"host,port,user,credential,title,group,gateway,su,suprompt,supassword,password\r\n", 1)
+	list = strings.Replace(list, "10.0.0.1,22,root,,web,prod,,,,\r\n", "10.0.0.1,22,root,,web,prod,,1,,rootpw,s3cret\r\n", 1)
 	if !strings.Contains(list, "rootpw,s3cret") {
 		t.Fatalf("the edited list is not what was meant: %q", list)
 	}
@@ -354,6 +354,20 @@ func TestImportNeedsUnlock(t *testing.T) {
 	if len(a.store.List()) != 1 {
 		t.Fatalf("hosts %+v", a.store.List())
 	}
+	// And so does one that logs in with a saved credential: it writes no
+	// secret of its own.
+	cr, err := a.Store().SaveCredential(assets.Credential{Name: "prod-key", Kind: assets.CredKey})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f = importText(t, a, "host=10.0.0.3 user=demo credential=prod-key\n")
+	if !f.rows[0].pick || f.rows[0].cred != cr.ID {
+		t.Fatalf("row %+v", f.rows[0])
+	}
+	a.Import(en)
+	if f.err != "" || len(a.store.List()) != 2 {
+		t.Fatalf("err %q, hosts %+v", f.err, a.store.List())
+	}
 }
 
 // TestExportCSV: the chosen hosts become a CSV host list, the same one
@@ -400,13 +414,13 @@ func TestExportCSV(t *testing.T) {
 	if strings.Contains(body, "s3cret") || strings.Contains(body, "rootpw") || strings.Contains(body, ",password,") {
 		t.Fatalf("a file without secrets holds one: %q", body)
 	}
-	if !strings.Contains(body, "host,port,user,title,group,gateway,su,suprompt,supassword") {
+	if !strings.Contains(body, "host,port,user,credential,title,group,gateway,su,suprompt,supassword") {
 		t.Fatalf("columns %q", body)
 	}
-	if !strings.Contains(body, "10.0.0.1,2222,root,web,prod,bastion,1,Password:,") {
+	if !strings.Contains(body, "10.0.0.1,2222,root,,web,prod,bastion,1,Password:,") {
 		t.Fatalf("web row %q", body)
 	}
-	if !strings.Contains(body, "10.0.0.2,22,admin,db,,,,,\r\n") {
+	if !strings.Contains(body, "10.0.0.2,22,admin,,db,,,,,\r\n") {
 		t.Fatalf("db row %q", body)
 	}
 
@@ -507,5 +521,203 @@ func TestImportGateway(t *testing.T) {
 	}
 	if got.GatewayID == "" {
 		t.Fatal("the gateway was not set")
+	}
+}
+
+// TestImportCredential: a row naming a credential logs in with it and
+// keeps no secret of its own; a row naming one this machine does not have
+// is not imported until the preview gives it one.
+func TestImportCredential(t *testing.T) {
+	a, _ := newTestApp(t)
+	cr, err := a.Store().SaveCredential(assets.Credential{Name: "prod-key", Kind: assets.CredKey, User: "deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.kc.Set(keychain.Cred(cr.ID, keychain.PrivateKey), []byte("key-material")); err != nil {
+		t.Fatal(err)
+	}
+	// The name is matched whatever its case, and it wins over the
+	// password the list brought.
+	f := importText(t, a, "host=10.0.0.1 user=root password=s3cret credential=PROD-KEY title=web\n")
+	if f.rows[0].cred != cr.ID || !f.rows[0].pick {
+		t.Fatalf("row %+v", f.rows[0])
+	}
+	a.Import(en)
+	hosts := a.store.List()
+	if len(hosts) != 1 {
+		t.Fatalf("hosts %+v", hosts)
+	}
+	web := hosts[0]
+	if web.Auth != assets.AuthCredential || web.CredentialID != cr.ID || web.User != "root" || web.Name != "web" {
+		t.Fatalf("web %+v", web)
+	}
+	if a.kc.Has(keychain.Host(web.ID, keychain.Password)) {
+		t.Fatal("the password in the list was written for a host that logs in with a credential")
+	}
+
+	// A credential that is not here: the row waits for one, and none is
+	// not a choice for it.
+	f = importText(t, a, "host=10.0.0.2 user=root credential=other\n")
+	if !f.rows[0].needsCred() || f.rows[0].pick {
+		t.Fatalf("row %+v", f.rows[0])
+	}
+	if n, _, out := a.importCounts(en, f); n != 0 || out != 1 {
+		t.Fatalf("counts %d %d", n, out)
+	}
+	if choices := a.importCredChoices(en, f.rows[0]); slices.Contains(choices, en.AuthAsk()) {
+		t.Fatalf("a row that must be given a credential may still have none: %q", choices)
+	}
+	a.Import(en)
+	if len(a.store.List()) != 1 || !a.importing {
+		t.Fatal("a row without its credential was imported")
+	}
+	// Giving it one in the preview lets it in.
+	f.rows[0].credSel = credLabel(en, cr)
+	a.importCredChosen(en, f.rows[0])
+	if !f.rows[0].pick || f.rows[0].cred != cr.ID {
+		t.Fatalf("row %+v", f.rows[0])
+	}
+	a.Import(en)
+	hosts = a.store.List()
+	if len(hosts) != 2 {
+		t.Fatalf("hosts %+v", hosts)
+	}
+	for _, h := range hosts {
+		if h.Address == "10.0.0.2" && (h.Auth != assets.AuthCredential || h.CredentialID != cr.ID) {
+			t.Fatalf("host %+v", h)
+		}
+	}
+	noSecrets(t, a.p.DataDir, "s3cret", "key-material")
+}
+
+// TestImportCredentialByUser: a row that names no credential is given
+// the one credential whose user is its own, and none when several answer
+// for that user.
+func TestImportCredentialByUser(t *testing.T) {
+	a, _ := newTestApp(t)
+	one, err := a.Store().SaveCredential(assets.Credential{Name: "deploy-key", Kind: assets.CredKey, User: "deploy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list := "host=10.0.0.1 user=deploy\nhost=10.0.0.2 user=deploy password=s3cret\nhost=10.0.0.3 user=deploy\n"
+	// The one credential whose user is the row's is picked; a row that
+	// brings a password of its own is not matched to one.
+	f := importText(t, a, list)
+	if f.rows[0].cred != one.ID || !f.rows[0].credAuto {
+		t.Fatalf("row %+v", f.rows[0])
+	}
+	if f.rows[1].cred != "" || f.rows[1].credAuto {
+		t.Fatalf("row %+v", f.rows[1])
+	}
+	if f.rows[2].cred != one.ID {
+		t.Fatalf("row %+v", f.rows[2])
+	}
+	// Two credentials answer for the user: none is chosen, and the rows
+	// say so rather than being refused.
+	if _, err := a.Store().SaveCredential(assets.Credential{Name: "deploy-pw", Kind: assets.CredPassword, User: "deploy"}); err != nil {
+		t.Fatal(err)
+	}
+	f = importText(t, a, list)
+	for i, r := range f.rows {
+		if r.cred != "" || r.credAuto || !r.pick {
+			t.Fatalf("row %d %+v", i, r)
+		}
+		if i != 1 && r.credMany != 2 {
+			t.Fatalf("row %d %+v", i, r)
+		}
+	}
+	a.Import(en)
+	hosts := a.store.List()
+	if len(hosts) != 3 {
+		t.Fatalf("hosts %+v", hosts)
+	}
+	for _, h := range hosts {
+		if h.Address == "10.0.0.2" && h.Auth != assets.AuthPassword {
+			t.Fatalf("host %+v", h)
+		}
+		if h.Address != "10.0.0.2" && h.Auth != assets.AuthAsk {
+			t.Fatalf("host %+v", h)
+		}
+	}
+	// A row that says no user is matched to nothing.
+	f = importText(t, a, "host=10.0.0.4\n")
+	if f.rows[0].cred != "" {
+		t.Fatalf("row %+v", f.rows[0])
+	}
+}
+
+// TestImportCredentialSheet: choosing to make a credential in a row's
+// select opens the credential sheet for that row, which takes the
+// credential it saves, and comes back to the import sheet.
+func TestImportCredentialSheet(t *testing.T) {
+	a, _ := newTestApp(t)
+	f := importText(t, a, "host=10.0.0.1 user=root credential=prod\n")
+	r := f.rows[0]
+	r.credSel = en.NewCredentialChoice()
+	a.importCredChosen(en, r)
+	if a.credForm == nil || a.credForm.row != r || !a.credEditing {
+		t.Fatalf("the credential sheet did not open for the row: %+v", a.credForm)
+	}
+	if r.credSel == en.NewCredentialChoice() {
+		t.Fatal("the row was left on the choice that makes a credential")
+	}
+	a.credForm.name, a.credForm.password = "prod", "hunter2-secret"
+	if !a.SaveCredForm(en) {
+		t.Fatalf("not saved: %q", a.credForm.err)
+	}
+	cr := a.Store().Credentials()[0]
+	if r.cred != cr.ID || r.credSel != credLabel(en, cr) || !r.pick {
+		t.Fatalf("row %+v", r)
+	}
+	if !a.importing || a.imp != f || a.credForm != nil {
+		t.Fatal("the import sheet did not come back")
+	}
+	a.Import(en)
+	hosts := a.store.List()
+	if len(hosts) != 1 || hosts[0].Auth != assets.AuthCredential || hosts[0].CredentialID != cr.ID {
+		t.Fatalf("hosts %+v", hosts)
+	}
+	if a.kc.Has(keychain.Host(hosts[0].ID, keychain.Password)) {
+		t.Fatal("the host was given a password of its own")
+	}
+}
+
+// TestExportCredential: a host that logs in with a credential is written
+// with that credential's name, and never with its secret; read back
+// where the credential is saved, the host logs in with it again.
+func TestExportCredential(t *testing.T) {
+	a, _ := newTestApp(t)
+	cr := addCred(t, a, "prod-pw", "hunter2-secret")
+	web, err := a.store.Add(assets.Host{Name: "web", Address: "10.0.0.1", Port: 22, User: "root",
+		Auth: assets.AuthCredential, CredentialID: cr.ID, CwdFollow: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := a.exportCSV(&hostExportForm{hosts: []assets.Host{web}, secrets: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := strings.TrimPrefix(string(out), "\ufeff")
+	if !strings.Contains(body, "10.0.0.1,22,root,prod-pw,web,") {
+		t.Fatalf("row %q", body)
+	}
+	if strings.Contains(body, "hunter2-secret") {
+		t.Fatalf("the credential's secret is in the file: %q", body)
+	}
+
+	b, _ := newTestApp(t)
+	addCred(t, b, "prod-pw", "hunter2-secret")
+	f := importText(t, b, string(out))
+	if f.rows[0].cred == "" || f.rows[0].needsCred() || !f.rows[0].pick {
+		t.Fatalf("row %+v", f.rows[0])
+	}
+	b.Import(en)
+	hosts := b.store.List()
+	if len(hosts) != 1 || hosts[0].Auth != assets.AuthCredential {
+		t.Fatalf("hosts %+v", hosts)
+	}
+	back, ok := b.Store().Credential(hosts[0].CredentialID)
+	if !ok || back.Name != "prod-pw" {
+		t.Fatalf("credential %+v %v", back, ok)
 	}
 }

@@ -51,6 +51,9 @@ type credForm struct {
 	// back is the host editor that opened the sheet ("New credential…"),
 	// shown again with the new credential chosen
 	back *hostForm
+	// row is the import row that opened the sheet ("New credential…"),
+	// which takes the credential it saves
+	row *importRow
 }
 
 func (f *credForm) isKey() bool { return f.kind == 1 }
@@ -144,6 +147,14 @@ func (a *App) openCredForm(cr *assets.Credential, back *hostForm) {
 		}
 	}
 	a.credForm, a.credEditing = f, true
+}
+
+// openCredFormForRow opens the sheet for a new credential, which the
+// import row takes once it is saved. The import sheet stays open behind
+// it, and is drawn again when it closes.
+func (a *App) openCredFormForRow(r *importRow) {
+	a.openCredForm(nil, nil)
+	a.credForm.row = r
 }
 
 // closeCredForm closes the sheet, back to the host editor that opened it.
@@ -353,6 +364,9 @@ func (a *App) SaveCredForm(m locales.Messages) bool {
 	a.mu.Unlock()
 	if f.back != nil {
 		f.back.auth = credLabel(m, saved)
+	}
+	if f.row != nil {
+		f.row.takeCred(m, saved)
 	}
 	a.closeCredForm()
 	return true

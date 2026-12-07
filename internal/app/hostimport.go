@@ -50,6 +50,43 @@ type importRow struct {
 	conflict, action string
 	gateway          string
 	gatewaySet       bool
+	// cred is the credential the row logs in with, by ID; "" for none.
+	// credSel is what its select shows: cred's label, or the choice that
+	// keeps none. credAuto is set when cred was picked from the row's
+	// user rather than named by the list, and credMany how many
+	// credentials that user answers for when none was picked.
+	cred     string
+	credSel  string
+	credAuto bool
+	credMany int
+}
+
+// namedCred reports a row whose list names the credential it logs in
+// with: it has to be given one, and none is not a choice for it.
+func (r *importRow) namedCred() bool { return r.row.Credential != "" }
+
+// needsCred reports a row naming a credential it has not been given: it
+// is not imported until the user chooses one.
+func (r *importRow) needsCred() bool { return r.namedCred() && r.cred == "" }
+
+// takeCred gives the row the credential saved for it.
+func (r *importRow) takeCred(m locales.Messages, cr assets.Credential) {
+	r.cred, r.credSel, r.credAuto, r.credMany = cr.ID, credLabel(m, cr), false, 0
+	r.pick = true
+}
+
+// credNone is what a row's select shows when it uses no credential: the
+// password the list brings, or else being asked each time. A row whose
+// list names a credential has no such choice, and shows nothing until it
+// is given one.
+func credNone(m locales.Messages, r *importRow) string {
+	switch {
+	case r.namedCred():
+		return ""
+	case len(r.row.Password) > 0:
+		return m.ImportCredListPassword()
+	}
+	return m.AuthAsk()
 }
 
 // importActions are the choices for a row a saved host answers for, the
@@ -91,9 +128,11 @@ func (a *App) parseImport(m locales.Messages) {
 	actions := importActions(m)
 	f.action = actions[0]
 	for _, r := range rows {
-		ir := &importRow{row: r, pick: r.OK(), named: r.Name != "", name: r.Label(), group: r.Group, action: actions[0]}
+		ir := &importRow{row: r, named: r.Name != "", name: r.Label(), group: r.Group, action: actions[0]}
 		ir.gateway = a.importGateway(r.Gateway)
 		ir.gatewaySet = ir.gateway != ""
+		a.importRowCred(m, ir)
+		ir.pick = r.OK() && !ir.needsCred()
 		if old, ok := a.importConflict(r); ok {
 			ir.conflict, ir.action = old.ID, actions[0]
 		}
@@ -117,6 +156,101 @@ func (a *App) importGateway(name string) string {
 	return ""
 }
 
+// importCredential is the saved credential the list named, by its name
+// ignoring case; false when there is none of that name.
+func (a *App) importCredential(name string) (assets.Credential, bool) {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return assets.Credential{}, false
+	}
+	for _, cr := range a.store.Credentials() {
+		if strings.EqualFold(cr.Name, name) {
+			return cr, true
+		}
+	}
+	return assets.Credential{}, false
+}
+
+// importRowCred is the credential a row starts with: the one the list
+// names; else, for a row that brings no password of its own, the one
+// credential whose user is the row's; else none, which asks each time.
+// A row naming a credential this machine does not have is left without
+// one, and is not imported until the user chooses one.
+func (a *App) importRowCred(m locales.Messages, ir *importRow) {
+	ir.cred, ir.credAuto, ir.credMany = "", false, 0
+	ir.credSel = credNone(m, ir)
+	switch {
+	case ir.namedCred():
+		if cr, ok := a.importCredential(ir.row.Credential); ok {
+			ir.cred, ir.credSel = cr.ID, credLabel(m, cr)
+		}
+	case len(ir.row.Password) > 0 || ir.row.User == "":
+		// The list brings the password, or says nothing to match on.
+	default:
+		var found []assets.Credential
+		for _, cr := range a.store.Credentials() {
+			if cr.User == ir.row.User {
+				found = append(found, cr)
+			}
+		}
+		switch {
+		case len(found) == 1:
+			ir.cred, ir.credSel, ir.credAuto = found[0].ID, credLabel(m, found[0]), true
+		case len(found) > 1:
+			ir.credMany = len(found)
+		}
+	}
+}
+
+// importCredChoices are a row's credential options: none unless the row
+// names a credential of its own, every credential saved here, and the
+// choice that makes a new one.
+func (a *App) importCredChoices(m locales.Messages, r *importRow) []string {
+	var out []string
+	if !r.namedCred() {
+		out = append(out, credNone(m, r))
+	}
+	for _, cr := range a.store.Credentials() {
+		out = append(out, credLabel(m, cr))
+	}
+	return append(out, m.NewCredentialChoice())
+}
+
+// importCredID is the credential a select's label stands for; "" for
+// none, for the choice that makes a new one, and for a credential that
+// is gone.
+func (a *App) importCredID(m locales.Messages, label string) string {
+	for _, cr := range a.store.Credentials() {
+		if credLabel(m, cr) == label {
+			return cr.ID
+		}
+	}
+	return ""
+}
+
+// importCredChosen takes what a row's select now says. Choosing to make a
+// new credential puts the row's own choice back and opens the credential
+// sheet for the row.
+func (a *App) importCredChosen(m locales.Messages, r *importRow) {
+	if r.credSel == m.NewCredentialChoice() {
+		if cr, ok := a.store.Credential(r.cred); ok {
+			r.credSel = credLabel(m, cr)
+		} else {
+			r.credSel = credNone(m, r)
+		}
+		a.openCredFormForRow(r)
+		return
+	}
+	blocked := r.needsCred()
+	r.cred, r.credAuto, r.credMany = a.importCredID(m, r.credSel), false, 0
+	if r.cred == "" {
+		r.credSel = credNone(m, r)
+	}
+	if blocked && r.cred != "" {
+		r.pick = true
+	}
+}
+
 // importParseError says why the list could not be read.
 func importParseError(m locales.Messages, err error) string {
 	switch {
@@ -132,7 +266,7 @@ func importParseError(m locales.Messages, err error) string {
 
 // importChosen is whether a row of the preview is imported.
 func importChosen(r *importRow, actions []string) bool {
-	return r.pick && r.row.OK() && !(r.conflict != "" && r.action == actions[0])
+	return r.pick && r.row.OK() && !r.needsCred() && !(r.conflict != "" && r.action == actions[0])
 }
 
 // importCounts is the preview's numbers: the hosts to save, the rows a
@@ -163,11 +297,22 @@ func importEvery(f *hostImport, action string) {
 	}
 }
 
-// importNeedsSecrets reports a preview that would write passwords.
+// importNeedsSecrets reports a preview that would write to the encrypted
+// store: the passwords of the rows it imports, and the secrets of the
+// hosts they overwrite, which are cleared.
 func (a *App) importNeedsSecrets(m locales.Messages, f *hostImport) bool {
 	actions := importActions(m)
 	for _, r := range f.rows {
-		if importChosen(r, actions) && (len(r.row.Password) > 0 || len(r.row.SuPassword) > 0) {
+		if !importChosen(r, actions) {
+			continue
+		}
+		// A row given a credential writes no password of its own.
+		switch {
+		case r.conflict != "" && r.action == actions[1]:
+			return true // the secrets of the host it overwrites go
+		case r.cred == "" && len(r.row.Password) > 0:
+			return true
+		case r.row.Su && len(r.row.SuPassword) > 0:
 			return true
 		}
 	}
@@ -281,8 +426,9 @@ func (a *App) importHost(r *importRow, actions []string, names map[string]bool) 
 }
 
 // importFields gives h what the row says about where it is, who logs in,
-// which gateway reaches it and whether its terminals become root, but not
-// its secrets.
+// which credential and gateway reach it and whether its terminals become
+// root, but not its secrets. A row given a credential logs in with it,
+// whatever password the list brought.
 func (a *App) importFields(h assets.Host, r *importRow) assets.Host {
 	h.Address, h.Port, h.User, h.Group = r.row.Address, r.row.Port, r.row.User, strings.TrimSpace(r.group)
 	if r.gatewaySet {
@@ -293,16 +439,26 @@ func (a *App) importFields(h assets.Host, r *importRow) assets.Host {
 	if r.row.Su {
 		h.TerminalSu, h.TerminalSuPrompt = true, strings.TrimSpace(r.row.SuPrompt)
 	}
-	if len(r.row.Password) > 0 {
+	switch {
+	case r.cred != "":
+		h.Auth, h.CredentialID = assets.AuthCredential, r.cred
+		if h.User == "" {
+			// A host keeps a user of its own even when the credential
+			// names the account it logs in with.
+			if cr, ok := a.store.Credential(r.cred); ok {
+				h.User = cr.User
+			}
+		}
+	case len(r.row.Password) > 0:
 		h.Auth = assets.AuthPassword
 	}
 	return h
 }
 
 // importSecrets is what a row writes to the encrypted store: its
-// password, and its su password. Overwriting a host clears the secrets of
-// a kind the row does not fill in, rather than leaving them under a new
-// login.
+// password, when it logs in with one rather than with a credential, and
+// its su password. Overwriting a host clears the secrets of a kind the
+// row does not fill in, rather than leaving them under a new login.
 func (a *App) importSecrets(r *importRow, h assets.Host, overwrote bool) []keychain.Change {
 	var changes []keychain.Change
 	if overwrote {
@@ -316,7 +472,7 @@ func (a *App) importSecrets(r *importRow, h assets.Host, overwrote bool) []keych
 			changes = append(changes, keychain.Change{Key: keychain.HostElevate(h.ID), Delete: true})
 		}
 	}
-	if len(r.row.Password) > 0 {
+	if h.Auth == assets.AuthPassword {
 		changes = append(changes, keychain.Change{Key: keychain.Host(h.ID, keychain.Password), Value: r.row.Password})
 	}
 	if r.row.Su && len(r.row.SuPassword) > 0 {
@@ -368,7 +524,9 @@ func (a *App) importGroups() []string {
 // typing: a click on the window around it does not close it.
 func (a *App) importView(c *ui.Context, m locales.Messages) {
 	f := a.imp
-	if f == nil {
+	// The credential sheet stands in front of the import sheet while it
+	// is open, and comes back to it.
+	if f == nil || a.credForm != nil {
 		return
 	}
 	tok := currentTokens(c)
@@ -439,12 +597,37 @@ func (a *App) importView(c *ui.Context, m locales.Messages) {
 }
 
 // importRowView is one row of the preview: what is imported, what it is
-// called, where it is, and what to do when a saved host answers for it.
+// called, where it is, which credential it logs in with, and what to do
+// when a saved host answers for it.
 func (a *App) importRowView(c *ui.Context, m locales.Messages, tok theme.Tokens, actions []string, i int, r *importRow) {
 	key := "imp:" + strconv.Itoa(i)
+	var notes []string
+	if r.conflict != "" {
+		if old, ok := a.store.Get(r.conflict); ok {
+			notes = append(notes, m.ImportConflict(old.Label()))
+		}
+	}
+	if r.row.User != "" {
+		notes = append(notes, m.FieldUser()+" "+r.row.User)
+	}
+	if r.row.Gateway != "" {
+		notes = append(notes, m.ImportGateway(r.row.Gateway))
+	}
+	if r.row.Su {
+		notes = append(notes, m.ImportSu())
+	}
+	if r.cred != "" && len(r.row.Password) > 0 {
+		notes = append(notes, m.ImportCredPasswordUnused())
+	}
+	if r.credAuto {
+		notes = append(notes, m.ImportCredByUser(r.row.User))
+	}
+	if r.credMany > 1 {
+		notes = append(notes, m.ImportCredMany(strconv.Itoa(r.credMany), r.row.User))
+	}
 	ui.Column(c.Key(key)).Gap(4).Padding(6, 8).Radius(theme.RadiusControl).Border(1, tok.Line).FillWidth().Children(func() {
 		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
-			formCheckbox(c.Key(key+":pick"), &r.pick, "").Label(m.ImportPick(r.row.Label())).Disabled(!r.row.OK()).Shrink(0)
+			formCheckbox(c.Key(key+":pick"), &r.pick, "").Label(m.ImportPick(r.row.Label())).Disabled(!r.row.OK() || r.needsCred()).Shrink(0)
 			formTextInput(c.Key(key+":name"), &r.name).Label(m.FieldName()).Width(150).Disabled(!r.row.OK())
 			ui.Text(c, r.target()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine().Grow(1).Shrink(1).MinWidth(0)
 			formCombobox(c.Key(key+":group"), &r.group, a.importGroups()).Label(m.FieldGroup()).Width(130)
@@ -452,23 +635,21 @@ func (a *App) importRowView(c *ui.Context, m locales.Messages, tok theme.Tokens,
 				formSelect(c.Key(key+":act"), &r.action, actions).Label(m.ImportConflictAction()).Width(140)
 			}
 		})
-		var notes []string
-		if r.conflict != "" {
-			if old, ok := a.store.Get(r.conflict); ok {
-				notes = append(notes, m.ImportConflict(old.Label()))
+		// The credential gets a line of its own, beside what the row has
+		// to say, so that the address above keeps its room.
+		ui.Row(c).Gap(8).AlignItems(ui.Center).FillWidth().Children(func() {
+			sel := formDisabled(formSelect(c.Key(key+":cred"), &r.credSel, a.importCredChoices(m, r)).Label(m.ImportCredential()).Width(220), !r.row.OK())
+			if sel.Changed() {
+				a.importCredChosen(m, r)
 			}
-		}
-		if r.row.User != "" {
-			notes = append(notes, m.FieldUser()+" "+r.row.User)
-		}
-		if r.row.Gateway != "" {
-			notes = append(notes, m.ImportGateway(r.row.Gateway))
-		}
-		if r.row.Su {
-			notes = append(notes, m.ImportSu())
-		}
-		if len(notes) > 0 {
-			ui.Text(c, strings.Join(notes, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			if len(notes) > 0 {
+				ui.Text(c, strings.Join(notes, " · ")).FontSize(theme.Caption).TextColor(tok.TextMuted).Grow(1).Shrink(1).MinWidth(0)
+			}
+		})
+		if r.needsCred() {
+			// The credential it names is not here: the row waits until
+			// the user gives it one.
+			ui.Text(c, m.ImportCredMissing(r.row.Credential)).FontSize(theme.Caption).TextColor(tok.Warning)
 		}
 		if r.row.Gateway != "" && !r.gatewaySet {
 			// The gateway it names is not here: the host is imported

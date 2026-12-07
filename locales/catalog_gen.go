@@ -10696,11 +10696,11 @@ func (msgs Messages) ImportHint() string {
 	return Catalog.Format(msgs.locale, "importHint", nil)
 }
 
-// ImportKeys says "host (or ip), port, user (or username), password, title (or name, label), group, gateway, su, suprompt, supassword"
+// ImportKeys says "host (or ip), port, user (or username), password, credential, title (or name, label), group, gateway, su, suprompt, s…"
 // in the language the app shows.
 func ImportKeys() string { return In(i18n.Locale()).ImportKeys() }
 
-// ImportKeys says "host (or ip), port, user (or username), password, title (or name, label), group, gateway, su, suprompt, supassword"
+// ImportKeys says "host (or ip), port, user (or username), password, credential, title (or name, label), group, gateway, su, suprompt, s…"
 // in the language of msgs.
 func (msgs Messages) ImportKeys() string {
 	return Catalog.Format(msgs.locale, "importKeys", nil)
@@ -10856,6 +10856,66 @@ func (msgs Messages) ImportGatewayMissing(name string) string {
 	return Catalog.Format(msgs.locale, "importGatewayMissing", map[string]any{"name": name})
 }
 
+// ImportCredential says "Credential"
+// in the language the app shows.
+func ImportCredential() string { return In(i18n.Locale()).ImportCredential() }
+
+// ImportCredential says "Credential"
+// in the language of msgs.
+func (msgs Messages) ImportCredential() string {
+	return Catalog.Format(msgs.locale, "importCredential", nil)
+}
+
+// ImportCredListPassword says "The password in the list"
+// in the language the app shows.
+func ImportCredListPassword() string { return In(i18n.Locale()).ImportCredListPassword() }
+
+// ImportCredListPassword says "The password in the list"
+// in the language of msgs.
+func (msgs Messages) ImportCredListPassword() string {
+	return Catalog.Format(msgs.locale, "importCredListPassword", nil)
+}
+
+// ImportCredMissing says "there is no credential called “{name}” here: choose one to import this host"
+// in the language the app shows.
+func ImportCredMissing(name string) string { return In(i18n.Locale()).ImportCredMissing(name) }
+
+// ImportCredMissing says "there is no credential called “{name}” here: choose one to import this host"
+// in the language of msgs.
+func (msgs Messages) ImportCredMissing(name string) string {
+	return Catalog.Format(msgs.locale, "importCredMissing", map[string]any{"name": name})
+}
+
+// ImportCredByUser says "the credential of the user {user}"
+// in the language the app shows.
+func ImportCredByUser(user string) string { return In(i18n.Locale()).ImportCredByUser(user) }
+
+// ImportCredByUser says "the credential of the user {user}"
+// in the language of msgs.
+func (msgs Messages) ImportCredByUser(user string) string {
+	return Catalog.Format(msgs.locale, "importCredByUser", map[string]any{"user": user})
+}
+
+// ImportCredMany says "{n} credentials use the user {user}: choose one"
+// in the language the app shows.
+func ImportCredMany(n string, user string) string { return In(i18n.Locale()).ImportCredMany(n, user) }
+
+// ImportCredMany says "{n} credentials use the user {user}: choose one"
+// in the language of msgs.
+func (msgs Messages) ImportCredMany(n string, user string) string {
+	return Catalog.Format(msgs.locale, "importCredMany", map[string]any{"n": n, "user": user})
+}
+
+// ImportCredPasswordUnused says "the password in the list is not used"
+// in the language the app shows.
+func ImportCredPasswordUnused() string { return In(i18n.Locale()).ImportCredPasswordUnused() }
+
+// ImportCredPasswordUnused says "the password in the list is not used"
+// in the language of msgs.
+func (msgs Messages) ImportCredPasswordUnused() string {
+	return Catalog.Format(msgs.locale, "importCredPasswordUnused", nil)
+}
+
 // ImportButton says "Import {n}"
 // in the language the app shows.
 func ImportButton(n string) string { return In(i18n.Locale()).ImportButton(n) }
@@ -10886,11 +10946,11 @@ func (msgs Messages) ImportFailed(reason string) string {
 	return Catalog.Format(msgs.locale, "importFailed", map[string]any{"reason": reason})
 }
 
-// ImportNeedsUnlock says "Unlock the master password first: the list holds passwords."
+// ImportNeedsUnlock says "Unlock the master password first: the import writes or clears saved secrets."
 // in the language the app shows.
 func ImportNeedsUnlock() string { return In(i18n.Locale()).ImportNeedsUnlock() }
 
-// ImportNeedsUnlock says "Unlock the master password first: the list holds passwords."
+// ImportNeedsUnlock says "Unlock the master password first: the import writes or clears saved secrets."
 // in the language of msgs.
 func (msgs Messages) ImportNeedsUnlock() string {
 	return Catalog.Format(msgs.locale, "importNeedsUnlock", nil)
@@ -11006,11 +11066,11 @@ func (msgs Messages) ExportSummary(n string) string {
 	return Catalog.Format(msgs.locale, "exportSummary", map[string]any{"n": n})
 }
 
-// ExportHint says "A CSV host list, the same one the import reads: host, port, user, title, group, the gateway the host is reached throu…"
+// ExportHint says "A CSV host list, the same one the import reads: host, port, user, the credential a host logs in with (its name only),…"
 // in the language the app shows.
 func ExportHint() string { return In(i18n.Locale()).ExportHint() }
 
-// ExportHint says "A CSV host list, the same one the import reads: host, port, user, title, group, the gateway the host is reached throu…"
+// ExportHint says "A CSV host list, the same one the import reads: host, port, user, the credential a host logs in with (its name only),…"
 // in the language of msgs.
 func (msgs Messages) ExportHint() string {
 	return Catalog.Format(msgs.locale, "exportHint", nil)
