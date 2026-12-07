@@ -206,11 +206,10 @@ func composeHead(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 // composeUsageText is what the containers of the project p use, in
 // words: the CPU percentages of its containers together and the memory
 // they use, of what they were given when every container that reads has
-// a limit of its own — docker stats shows the host's memory as the limit
-// of a container that has none, which says nothing of the project, and
-// the sum of the limits there are says nothing of the whole. A container
-// with no reading counts for nothing, and a project none of whose
-// containers reads says "".
+// a limit of its own — the limits of only some of them add up to
+// nothing that is true of the project. A container with no reading
+// counts for nothing, and a project none of whose containers reads says
+// "".
 func composeUsageText(p session.ComposeProject, stats map[string]session.ContainerStats) string {
 	var cpu, mem, limit float64
 	cpuRead, memRead, unlimited := false, false, false
@@ -237,9 +236,9 @@ func composeUsageText(p session.ComposeProject, stats map[string]session.Contain
 		parts = append(parts, strconv.FormatFloat(math.Round(cpu*10)/10, 'f', -1, 64)+"%")
 	}
 	if memRead {
-		usage := dockerSizeOf(mem)
+		usage := dockerBytesText(mem)
 		if !unlimited {
-			usage += " / " + dockerSizeOf(limit)
+			usage += " / " + dockerBytesText(limit)
 		}
 		parts = append(parts, usage)
 	}

@@ -306,8 +306,8 @@ func TestDockerCells(t *testing.T) {
 		{2 * 1024 * 1024 * 1024, "2GiB"},
 		{1.944 * 1024 * 1024 * 1024, "1.9GiB"},
 	} {
-		if got := dockerSizeOf(c.bytes); got != c.want {
-			t.Errorf("dockerSizeOf(%v) = %q, want %q", c.bytes, got, c.want)
+		if got := dockerBytesText(c.bytes); got != c.want {
+			t.Errorf("dockerBytesText(%v) = %q, want %q", c.bytes, got, c.want)
 		}
 	}
 }

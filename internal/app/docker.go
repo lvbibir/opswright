@@ -477,17 +477,20 @@ func dockerSize(s string) string {
 	return strconv.FormatFloat(math.Round(f*10)/10, 'f', -1, 64) + unit
 }
 
-// dockerSizeOf is a number of bytes as a docker size ("1.2GiB"), with
+// dockerUnits are the binary units docker stats prints a size in, from
+// bytes up.
+var dockerUnits = []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+
+// dockerBytesText is a number of bytes as a docker size ("1.2GiB"), with
 // at most one decimal: what the readings of several containers add up
 // to, which docker prints for none of them.
-func dockerSizeOf(bytes float64) string {
-	units := []string{"B", "KiB", "MiB", "GiB", "TiB", "PiB"}
+func dockerBytesText(bytes float64) string {
 	i := 0
-	for bytes >= 1024 && i < len(units)-1 {
+	for bytes >= 1024 && i < len(dockerUnits)-1 {
 		bytes /= 1024
 		i++
 	}
-	return strconv.FormatFloat(math.Round(bytes*10)/10, 'f', -1, 64) + units[i]
+	return strconv.FormatFloat(math.Round(bytes*10)/10, 'f', -1, 64) + dockerUnits[i]
 }
 
 // dockerBytes is a docker size ("1.944GiB") as bytes, -1 for none. It
@@ -497,19 +500,11 @@ func dockerBytes(s string) float64 {
 	if !ok {
 		return -1
 	}
-	switch unit {
-	case "B":
-		return f
-	case "KiB":
-		return f * (1 << 10)
-	case "MiB":
-		return f * (1 << 20)
-	case "GiB":
-		return f * (1 << 30)
-	case "TiB":
-		return f * (1 << 40)
+	i := slices.Index(dockerUnits, unit)
+	if i < 0 {
+		return -1
 	}
-	return -1
+	return f * float64(int64(1)<<(10*i))
 }
 
 // dockerNumber is the number a docker figure starts with ("1.944GiB")

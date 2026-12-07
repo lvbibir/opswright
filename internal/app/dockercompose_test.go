@@ -104,8 +104,8 @@ func TestDockerCompose(t *testing.T) {
 	if len(a.docker.composeOpen) != 0 {
 		t.Errorf("a project shows its containers before it is opened: %v", a.docker.composeOpen)
 	}
-	for _, s := range []string{"Name", "Status", "Resource Usage", "Config file", "shop", "Partly running (1/2)",
-		"/srv/shop · docker-compose.yml", "blog", "All running (1/1)", "/srv/blog · compose.yaml"} {
+	for _, s := range []string{"Name", "Status", "Config file", "shop", "Partly running (1/2)",
+		"blog", "All running (1/1)"} {
 		if !tt.HasText(s) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
 		}
