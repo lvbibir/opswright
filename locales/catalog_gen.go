@@ -2564,6 +2564,16 @@ func (msgs Messages) CredUsedBy(names string) string {
 	return Catalog.Format(msgs.locale, "credUsedBy", map[string]any{"names": names})
 }
 
+// CredUsedByMore says "{count, plural, one {...and # host in total} other {...and # hosts in total}}"
+// in the language the app shows.
+func CredUsedByMore(count int) string { return In(i18n.Locale()).CredUsedByMore(count) }
+
+// CredUsedByMore says "{count, plural, one {...and # host in total} other {...and # hosts in total}}"
+// in the language of msgs.
+func (msgs Messages) CredUsedByMore(count int) string {
+	return Catalog.Format(msgs.locale, "credUsedByMore", map[string]any{"count": count})
+}
+
 // CredUnused says "Not used by any host"
 // in the language the app shows.
 func CredUnused() string { return In(i18n.Locale()).CredUnused() }

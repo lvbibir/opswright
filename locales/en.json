@@ -252,6 +252,7 @@
   "keyEncrypted": "Encrypted with a passphrase",
   "askPassphraseEachTime": "Don't save the passphrase; ask once each run",
   "credUsedBy": "Used by {names}",
+  "credUsedByMore": "{count, plural, one {...and # host in total} other {...and # hosts in total}}",
   "credUnused": "Not used by any host",
   "credKeyRequired": "Load, paste or generate a private key.",
   "credPasswordRequired": "Enter the password.",

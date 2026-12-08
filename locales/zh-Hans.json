@@ -252,6 +252,7 @@
   "keyEncrypted": "已用口令加密",
   "askPassphraseEachTime": "不保存口令，每次运行时询问一次",
   "credUsedBy": "使用者：{names}",
+  "credUsedByMore": "{count, plural, other {...等, 共计#台主机}}",
   "credUnused": "没有主机使用",
   "credKeyRequired": "请载入、粘贴或生成一个私钥。",
   "credPasswordRequired": "请输入密码。",

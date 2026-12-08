@@ -197,6 +197,19 @@ type settingsGroup struct {
 // row adds one setting: its label (and a muted note) on the left, its
 // control on the right.
 func (g *settingsGroup) row(label, note string, control func(), lead ...func()) {
+	g.drawRow(label, note, nil, control, lead...)
+}
+
+// rowUnder is a row whose note is followed by under, drawn in the same
+// muted caption: what takes lines of its own, as the hosts that use a
+// credential do. It takes no lead: no row needs both.
+func (g *settingsGroup) rowUnder(label, note string, under, control func()) {
+	g.drawRow(label, note, under, control)
+}
+
+// drawRow is one setting's row: its label, a muted note, what the note
+// leaves to under (nil none) and its control.
+func (g *settingsGroup) drawRow(label, note string, under, control func(), lead ...func()) {
 	c, tok := g.c, g.tok
 	if g.rows > 0 {
 		ui.Box(c).FillWidth().Padding(0, 0, 0, 14).Children(func() { ui.Box(c).Height(1).FillWidth().Background(tok.Line) })
@@ -214,6 +227,9 @@ func (g *settingsGroup) row(label, note string, control func(), lead ...func()) 
 			ui.Text(c, label).FontSize(theme.Body).FontWeight(500)
 			if note != "" {
 				ui.Text(c, note).FontSize(theme.Caption).TextColor(tok.TextMuted)
+			}
+			if under != nil {
+				under()
 			}
 		})
 		ui.Row(c).Shrink(0).Gap(8).AlignItems(ui.Center).Children(control)

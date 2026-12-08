@@ -389,6 +389,23 @@ func hostNames(hs []assets.Host) string {
 	return strings.Join(names, ", ")
 }
 
+// usedByLines is how many lines the hosts that use something take under
+// a settings row's note.
+const usedByLines = 3
+
+// usedByUnder draws the hosts that use something under a row's note, in
+// the note's muted caption: at most usedByLines lines, ending in how
+// many there are where the rest is cut. No hosts, nothing drawn.
+func (g *settingsGroup) usedByUnder(m locales.Messages, hs []assets.Host) func() {
+	return func() {
+		if len(hs) == 0 {
+			return
+		}
+		ui.Text(g.c, m.CredUsedBy(hostNames(hs))).FontSize(theme.Caption).TextColor(g.tok.TextMuted).
+			MaxLines(usedByLines).Ellipsis(m.CredUsedByMore(len(hs)))
+	}
+}
+
 // keychainDeleteError is a delete that stopped because the keychain
 // would not remove a secret; the entry is kept, so a retry can finish.
 type keychainDeleteError struct{ err error }
@@ -857,10 +874,7 @@ func (a *App) credentialsSection(c *ui.Context, m locales.Messages, tok theme.To
 			if cr.Kind == assets.CredKey {
 				note = m.KeyInfo(cr.KeyType, cr.Fingerprint)
 			}
-			if hs := a.store.CredentialUsers(cr.ID); len(hs) > 0 {
-				note += " — " + m.CredUsedBy(hostNames(hs))
-			}
-			g.row(cr.Name, note, func() {
+			g.rowUnder(cr.Name, note, g.usedByUnder(m, a.store.CredentialUsers(cr.ID)), func() {
 				if iconButton(c, "cred:edit:"+cr.ID, icons.Edit, m.Edit()) {
 					a.openCredForm(&cr, nil)
 				}

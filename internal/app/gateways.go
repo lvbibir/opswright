@@ -233,10 +233,7 @@ func (a *App) gatewaysSection(c *ui.Context, m locales.Messages, tok theme.Token
 		for _, gw := range gs {
 			gw := gw
 			note := gatewayNote(m, gw)
-			if hs := a.store.GatewayUsers(gw.ID); len(hs) > 0 {
-				note += " — " + m.CredUsedBy(hostNames(hs))
-			}
-			g.row(gw.Label(), note, func() {
+			g.rowUnder(gw.Label(), note, g.usedByUnder(m, a.store.GatewayUsers(gw.ID)), func() {
 				if iconButton(c, "gw:conn:"+gw.ID, icons.Terminal, m.ConnectGateway()) {
 					a.connectGateway(m, gw)
 				}

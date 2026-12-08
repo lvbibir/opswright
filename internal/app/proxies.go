@@ -383,10 +383,7 @@ func (a *App) proxiesSection(c *ui.Context, m locales.Messages, tok theme.Tokens
 			if p.User != "" {
 				note += " · " + p.User
 			}
-			if hs := a.store.ProxyUsers(p.ID); len(hs) > 0 {
-				note += " — " + m.CredUsedBy(hostNames(hs))
-			}
-			g.row(p.Name, note, func() {
+			g.rowUnder(p.Name, note, g.usedByUnder(m, a.store.ProxyUsers(p.ID)), func() {
 				if iconButton(c, "proxy:edit:"+p.ID, icons.Edit, m.Edit()) {
 					a.openProxyForm(&p, nil)
 				}
