@@ -374,7 +374,7 @@ func (a *App) Import(m locales.Messages) {
 		changes = append(changes, a.importSecrets(r, h, overwrote)...)
 		snap.Hosts = append(snap.Hosts, h)
 	}
-	tx := &secretTx{kc: a.kc}
+	tx := a.newSecretTx()
 	fail := func(err error) {
 		if rb := tx.rollback(); rb != nil {
 			err = errors.Join(err, rb)

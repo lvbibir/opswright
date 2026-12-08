@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"os/exec"
+	"strconv"
 	"strings"
 
 	"golang.org/x/crypto/ssh"
@@ -49,9 +50,21 @@ func scriptCommand(args []string) string {
 	return cmd
 }
 
+// StatusError is a command that ran and left with a status of its own,
+// as a Runner reading a shell's status reports it (RootRunner).
+type StatusError struct{ Code int }
+
+func (e *StatusError) Error() string {
+	return "session: the command exited with status " + strconv.Itoa(e.Code)
+}
+
 // ExitStatus is the exit status of a command that failed, -1 when it has
-// none: an SSH channel's status, or a local process's.
+// none: an SSH channel's status, a local process's, or a shell runner's.
 func ExitStatus(err error) int {
+	var status *StatusError
+	if errors.As(err, &status) {
+		return status.Code
+	}
 	var sshExit *ssh.ExitError
 	if errors.As(err, &sshExit) {
 		return sshExit.ExitStatus()

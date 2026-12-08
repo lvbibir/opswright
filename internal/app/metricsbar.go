@@ -108,6 +108,12 @@ func (a *App) stopCollectors() {
 // and stops it when none remain visible. The collector does not take a
 // pool reference. Call it on the UI thread.
 func (a *App) syncMetrics() {
+	// Pruning walks every pane's host, which is more than a frame needs:
+	// a root shell outlives its last terminal by a second.
+	if now := time.Now(); now.Sub(a.rootsPrunedAt) >= time.Second {
+		a.rootsPrunedAt = now
+		a.pruneToolRoots()
+	}
 	type want struct {
 		runner   session.Runner
 		interval int
@@ -206,6 +212,8 @@ func (a *App) syncMetrics() {
 // one collector per local shell, one per SSH connection. Both are empty
 // for a pane that reads none: a host whose bar is off, a local shell with
 // no Unix environment, or a connection that is down or allows no commands.
+// A host that elevates is read as root, through a shell of the monitor's
+// own (toolRunner).
 func (a *App) metricsSource(cn *conn) (string, session.Runner) {
 	if cn == nil || cn.s == nil {
 		return "", nil
@@ -221,6 +229,9 @@ func (a *App) metricsSource(cn *conn) (string, session.Runner) {
 	}
 	if !a.gatewayExecChannel(h) || cn.s.Status().State != session.Connected {
 		return "", nil
+	}
+	if r := a.toolRunner(h, cn, true); r != nil {
+		return cn.s.Config().Key, r
 	}
 	return cn.s.Config().Key, session.SSH{Client: cn.s.Client()}
 }

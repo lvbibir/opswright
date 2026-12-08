@@ -18,11 +18,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/assets"
 	"github.com/lvbibir/opswright/internal/icons"
+	"github.com/lvbibir/opswright/internal/keychain"
 	"github.com/lvbibir/opswright/internal/layout"
 	"github.com/lvbibir/opswright/internal/session"
 	"github.com/lvbibir/opswright/internal/sftpsvc"
 	"github.com/lvbibir/opswright/internal/theme"
 	"github.com/lvbibir/opswright/locales"
+	"golang.org/x/crypto/ssh"
 )
 
 // sideList is what each side of a files pane lists: its folder, the
@@ -239,9 +241,13 @@ type remoteSide struct {
 	unfinished []sftpsvc.Unfinished
 	// fixing is a restore or discard under way.
 	fixing bool
-	// sudoHeld stops SFTP opening again on this connection after sudo
-	// failed (Host.SFTPSudo), until the user answers or retries.
-	sudoHeld bool
+	// rootFailed is the connection on which su could not open the files
+	// as root: they are opened as the login user from then on, until the
+	// pane is on another connection.
+	rootFailed int
+	// release lets go the connection of the panels' own that a root
+	// client runs on; nil for a client on the pane's own connection.
+	release func()
 	// listSeq counts the listings asked for: only the last one shows.
 	listSeq int
 	// cache is the last listing of the folders gone to on client, the
@@ -432,6 +438,10 @@ func (fs *filesState) close() {
 	if fs.remote.client != nil {
 		fs.remote.client.Close()
 	}
+	if fs.remote.release != nil {
+		fs.remote.release()
+		fs.remote.release = nil
+	}
 }
 
 // publish makes c the client transfers use.
@@ -485,24 +495,59 @@ func filesProtocol(p assets.FileProtocol) sftpsvc.Protocol {
 	return sftpsvc.Auto
 }
 
+// remoteRootNote says how the remote side reads the server: as root,
+// where the host elevates and su made it so, or as the login user where
+// su could not. It shows above the rows, so that the files on screen are
+// never taken for the login user's.
+func (a *App) remoteRootNote(c *ui.Context, cn *conn, s *remoteSide, tok theme.Tokens, m locales.Messages) {
+	if s.client == nil {
+		return
+	}
+	text, ic := "", icons.Key
+	switch {
+	case s.client.Root():
+		text = m.FilesRootOpen()
+	case s.rootFailed == cn.s.Status().Connects:
+		text, ic = m.FilesRootFailed(), icons.Warning
+	default:
+		return
+	}
+	ui.Row(c.Key("rroot")).Padding(6, 8).Gap(8).AlignItems(ui.Center).FillWidth().
+		Radius(theme.RadiusControl).Background(tok.Warning.Alpha(0.12)).Border(1, tok.Warning.Alpha(0.22)).Children(func() {
+		ui.Icon(c, ic.SVG).Size(14, 14).Shrink(0).TextColor(tok.Warning)
+		ui.Text(c, text).FontSize(theme.Footnote).Grow(1).Shrink(1)
+	})
+}
+
+// sftpElevates reports whether the files panes of h open the server's
+// SFTP as root: a host that elevates (toolElevates) whose files are
+// reached over SFTP.
+func (a *App) sftpElevates(h assets.Host) bool {
+	return filesProtocol(h.FileProtocol) != sftpsvc.SCPOnly && a.toolElevates(h)
+}
+
 // ensureSFTP opens SFTP on the pane's connection, again after it
-// reconnected.
+// reconnected. A host that elevates opens it as root, through su with the
+// host's own su password; where that cannot be done — no password saved,
+// a locked store, a password su refused — the files are opened as the
+// login user instead, and su is not asked again on this connection.
 func (a *App) ensureSFTP(cn *conn) {
 	s := &cn.fs.remote
 	st := cn.s.Status()
 	h := a.liveHost(cn.host)
-	sudo := h.SFTPSudo && h.SSH()
+	root := a.sftpElevates(h) && s.rootFailed != st.Connects
 	proto := filesProtocol(h.FileProtocol)
-	if st.State != session.Connected || s.opening || (s.client != nil && s.connects == st.Connects && s.client.Sudo() == sudo && (sudo || s.client.Protocol() == proto)) {
-		return
-	}
-	if sudo && s.sudoHeld && s.client == nil && s.connects == st.Connects {
+	if st.State != session.Connected || s.opening || (s.client != nil && s.connects == st.Connects && s.client.Root() == root && (root || s.client.Protocol() == proto)) {
 		return
 	}
 	if s.client != nil {
 		cn.fs.publish(nil, 0)
 		s.client.Close()
 		s.client = nil
+		if s.release != nil {
+			s.release()
+			s.release = nil
+		}
 	}
 	// What was listed on another connection may have changed since.
 	s.cache = nil
@@ -516,11 +561,38 @@ func (a *App) ensureSFTP(cn *conn) {
 	go func() {
 		var c *sftpsvc.Client
 		var err error
-		var pass string
-		var typed bool
-		if sudo {
-			pass, typed = a.sudoPassword(h)
-			c, err = sftpsvc.NewSudo(context.Background(), client, pass)
+		rootFailed := false
+		var release func()
+		if root {
+			// As root the files are reached over a connection of the
+			// panels' own: su needs a terminal of its own, and a second
+			// terminal session on the pane's connection would hide the
+			// pane's terminal from a server that does not take its tag.
+			var rc *ssh.Client
+			id := h.ID
+			rc, release, err = a.toolClient(context.Background(), h, cn)
+			if err == nil {
+				c, err = sftpsvc.NewRoot(context.Background(), rc, h.SuPrompt(), func() []byte {
+					b, err := a.kc.Get(keychain.HostElevate(id))
+					if err != nil {
+						return nil
+					}
+					return b
+				})
+			}
+			if err != nil {
+				if c != nil {
+					c.Close()
+					c = nil
+				}
+				if release != nil {
+					release()
+					release = nil
+				}
+				// The files are read as the login user instead.
+				rootFailed = true
+				c, err = sftpsvc.NewProtocol(context.Background(), client, proto)
+			}
 		} else {
 			c, err = sftpsvc.NewProtocol(context.Background(), client, proto)
 		}
@@ -547,20 +619,34 @@ func (a *App) ensureSFTP(cn *conn) {
 			es, un, err = c.ListUnfinished(dir)
 		}
 		a.post(func() {
+			if a.conns[cn.id] != cn {
+				// The pane was closed while this was opening: nothing of
+				// it is kept, and the connection it dialed is let go.
+				if c != nil {
+					c.Close()
+				}
+				if release != nil {
+					release()
+				}
+				return
+			}
 			s.opening = false
+			if rootFailed {
+				s.rootFailed = connects
+			}
 			if err != nil {
 				s.err, s.listErr = err.Error(), true
 				if c != nil {
 					c.Close()
 				}
-				s.connects = connects
-				if errors.Is(err, sftpsvc.ErrSudo) || errors.Is(err, sftpsvc.ErrSudoPassword) {
-					a.sudoFailed(cn, h, err, pass != "", typed)
+				if release != nil {
+					release()
 				}
+				s.connects = connects
 				return
 			}
-			s.sudoHeld = false
 			s.client, s.connects, s.unfinished, s.home = c, connects, un, home
+			s.release = release
 			s.listSeq++
 			s.cache = []dirListing{{dir: dir, entries: es, unfinished: un}}
 			s.show(dir, es)
@@ -1454,6 +1540,7 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 							a.actionBar(c, "rbar:"+strconv.Itoa(cn.id), bar.Bounds().W, filesCrumbsMin+2, 2, remoteActions(), nil, m)
 						})
 					}
+					a.remoteRootNote(c, cn, s, tok, m)
 					if s.client == nil {
 						ui.Column(c).Grow(1).Center().Children(func() {
 							if s.opening || cn.s.Status().State != session.Connected {
@@ -1466,9 +1553,6 @@ func (a *App) filesBody(c *ui.Context, t *layout.Tab, n *layout.Node, cn *conn, 
 							}
 							if s.err != "" {
 								ui.Text(c, m.ErrGeneric(securityText(m, s.err))).TextColor(tok.Danger).FontSize(theme.Footnote)
-							}
-							if s.sudoHeld {
-								a.sudoHeldActions(c, cn, m)
 							}
 						})
 						if s.search != nil && s.search.running {

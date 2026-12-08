@@ -57,7 +57,7 @@ Opswright is a modified version of [SSHYard](https://github.com/Licoy/sshyard), 
 - **File management**
   - SFTP alongside the terminal with directory following, falling back to SCP when the server has no SFTP
   - Tabbed built-in editor with a folder tree
-  - File access through sudo when you need it
+  - File access as root on a host that logs in as root (su), alongside its system monitor, process usage and Docker
   - Drag-and-drop support and folder transfers; uploads keep permissions and modification times
   - Copy files and folders straight from one server to another by drag-and-drop or copy and paste, streamed through the app without touching the local disk
   - Transfer queue with pause, resume and retry, keeping the computer awake while files transfer

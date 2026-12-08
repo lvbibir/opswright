@@ -137,7 +137,7 @@ func (h *Host) normalizeStream() {
 	h.TerminalDir, h.RemoteDir, h.LocalDir = "", "", ""
 	h.Startup = false
 	h.TerminalSu, h.TerminalSuPrompt = false, ""
-	h.SFTPSudo, h.FileProtocol = false, FileAuto
+	h.FileProtocol = FileAuto
 	h.Metrics = MetricsFollow
 	h.AIPolicy = AIPolicy{}
 	if h.Protocol == ProtoSerial {

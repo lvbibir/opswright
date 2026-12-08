@@ -58,19 +58,43 @@ func (r *ShellRunner) Root(ctx context.Context, cmd, prompt string, password fun
 	}
 	// The password was typed once, at the prompt the shell printed. The
 	// login shell su starts is quieted again like a fresh one, and asked
-	// who it is, so a password su refused is not mistaken for root.
+	// who it is, so a password su refused is not mistaken for root. The
+	// shell may print a prompt of its own before the command (one the
+	// preamble cannot quiet), so its answer is looked for after a mark of
+	// our own rather than taken as all the shell said.
 	if err := r.ready(); err != nil {
 		return err
 	}
+	tag := "opswright-id-" + newTag() + ":"
 	var who bytes.Buffer
-	code, err := r.Run(ctx, "id -u", &who)
+	code, err := r.Run(ctx, `printf '`+tag+`%s\n' "$(id -u)"`, &who)
 	if err != nil {
 		return err
 	}
-	if code != 0 || strings.TrimSpace(who.String()) != "0" {
+	say := who.String()
+	i := strings.LastIndex(say, tag)
+	if i < 0 {
+		return ErrElevateRefused
+	}
+	// What follows the mark on its own line is the answer; a prompt
+	// printed after it belongs to the next command.
+	said := say[i+len(tag):]
+	if nl := strings.IndexByte(said, '\n'); nl >= 0 {
+		said = said[:nl]
+	}
+	if code != 0 || strings.TrimSpace(said) != "0" {
 		return ErrElevateRefused
 	}
 	return nil
+}
+
+// SuPromptMatches reports whether text, the tail of what a terminal
+// printed with its escape sequences removed, ends with prompt: the spaces
+// around the prompt's end are ignored, so "Password:" finds the shell's
+// "Password: ". An empty prompt matches nothing. It is suPromptMatch for
+// callers outside this package (sftpsvc's root channels).
+func SuPromptMatches(text, prompt string) bool {
+	return suPromptMatch(string(ansiSeq.ReplaceAll([]byte(text), nil)), prompt)
 }
 
 // awaitPrompt waits for what the shell printed to end with prompt, the

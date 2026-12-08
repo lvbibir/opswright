@@ -117,6 +117,7 @@ func (a *App) LockApp() {
 	// connection. afterUnlock starts it again.
 	a.stopMCP()
 	a.unlock.secretsReady.Store(false)
+	a.forgetToolElevates()
 	l.locked = true
 	l.password, l.confirm, l.err, l.hold = "", "", "", focusHold{}
 	l.gen++
@@ -193,6 +194,7 @@ func (a *App) openStoreNow() {
 	l.password, l.confirm, l.err = "", "", ""
 	a.unlock.stored = true
 	a.unlock.secretsReady.Store(true)
+	a.forgetToolElevates()
 	a.afterUnlock()
 	a.invalidate()
 }

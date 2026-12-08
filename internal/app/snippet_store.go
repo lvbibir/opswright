@@ -44,7 +44,7 @@ func (a *App) saveSnippet(meta assets.Snippet, content string) (assets.Snippet, 
 			return assets.Snippet{}, assets.ErrNotFound
 		}
 	}
-	tx := &secretTx{kc: a.kc}
+	tx := a.newSecretTx()
 	if err := tx.set(keychain.SnippetContent(meta.ID), []byte(content)); err != nil {
 		return assets.Snippet{}, snippetFailure("write", err, tx)
 	}
@@ -68,7 +68,7 @@ func (a *App) deleteSnippet(id string) error {
 	if _, ok := a.store.Snippet(id); !ok {
 		return assets.ErrNotFound
 	}
-	tx := &secretTx{kc: a.kc}
+	tx := a.newSecretTx()
 	if err := tx.delete(keychain.SnippetContent(id)); err != nil {
 		return snippetFailure("write", err, tx)
 	}

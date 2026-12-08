@@ -441,9 +441,6 @@ type App struct {
 	mkdirHold    focusHold
 	compressHold focusHold
 	prompting    bool
-	sudo         *sudoAsk // the sheet asking a files pane's sudo password
-	sudoAsking   bool
-	sudoHold     focusHold
 	imp          *hostImport // the sheet importing a host list
 	importing    bool
 	importHold   focusHold
@@ -563,6 +560,17 @@ type App struct {
 	metrics   map[string]*session.Collector
 	metMu     sync.Mutex
 	minimized bool
+	// roots are the root shells the panels read a host through, by the
+	// host's pool key (see toolroot.go). rootsMu guards the map; the
+	// shells themselves are closed when no terminal is connected to the
+	// host any more (pruneToolRoots).
+	roots   map[string]*toolRoots
+	rootsMu sync.Mutex
+	// elevates is what toolElevates last found about a host's su
+	// password, and when (see toolroot.go); rootsPrunedAt is when the
+	// root shells were last pruned.
+	elevates      map[string]toolElevate
+	rootsPrunedAt time.Time
 	// metOn, metEvery and metMount are the settings controls.
 	// metMountFocus is set while the mount field has the keyboard, so
 	// leaving it or the settings page can save what was typed.
@@ -1029,6 +1037,7 @@ func (a *App) Close() {
 		a.lock.stopSleep()
 	}
 	a.stopCollectors()
+	a.closeToolRoots()
 	a.stopMCP()
 	a.waitMCP()
 	if !a.closing {

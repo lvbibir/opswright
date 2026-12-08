@@ -117,3 +117,61 @@ func TestShellCwd(t *testing.T) {
 		t.Fatalf("no shell: %v", err)
 	}
 }
+
+// TestCwdScriptForeground: the directory read is that of the process in
+// the foreground of the shell's terminal (su and sudo -i make it another
+// user's), and a foreground whose directory the server may not read ends
+// the read rather than falling back to the shell's own.
+func TestCwdScriptForeground(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no sh")
+	}
+	if err := exec.Command("sh", "-c", `printf 'a\0b\0' | grep -qzx b`).Run(); err != nil {
+		t.Skip("this grep has no -z")
+	}
+	root := t.TempDir()
+	tag := "0123abcd"
+	tagged := "HOME=/root\x00" + TagEnv + "=" + tag + "\x00"
+	// stat's fields after the command: state, ppid, pgrp, session,
+	// tty_nr, tpgid. A directory in place of cwd is one readlink fails on,
+	// as a process the server may not read is.
+	proc := func(pid, ppid, comm, env, tpgid, cwd string, readable bool) {
+		d := filepath.Join(root, pid)
+		os.MkdirAll(d, 0o755)
+		os.WriteFile(filepath.Join(d, "environ"), []byte(env), 0o644)
+		os.WriteFile(filepath.Join(d, "stat"), []byte(pid+" ("+comm+") S "+ppid+" 1 1 0 "+tpgid), 0o644)
+		if readable {
+			os.Symlink(cwd, filepath.Join(d, "cwd"))
+		} else {
+			os.MkdirAll(filepath.Join(d, "cwd"), 0o755)
+		}
+	}
+	run := func() (string, error) {
+		script := strings.Replace(cwdScript(tag), "p=/proc", "p="+root, 1)
+		out, err := exec.Command("sh", "-c", script).Output()
+		return strings.TrimSpace(string(out)), err
+	}
+	proc("100", "1", "sshd: root@pts/0", "HOME=/root\x00", "0", "/", true)
+	proc("101", "100", "bash", tagged, "102", "/srv/app", true)
+	proc("102", "101", "vim", tagged, "102", "/tmp", true)
+	if d, err := run(); err != nil || d != "/tmp" {
+		t.Fatalf("the foreground's directory: %q %v", d, err)
+	}
+	// su in the foreground, whose directory the login user may not read.
+	proc("103", "101", "su", tagged, "103", "/root", false)
+	os.WriteFile(filepath.Join(root, "101", "stat"), []byte("101 (bash) S 100 1 1 0 103"), 0o644)
+	if d, err := run(); err == nil {
+		t.Fatalf("a foreground it may not read: %q", d)
+	}
+	// Nothing in the foreground: the shell's own directory.
+	os.WriteFile(filepath.Join(root, "101", "stat"), []byte("101 (bash) S 100 1 1 0 -1"), 0o644)
+	if d, err := run(); err != nil || d != "/srv/app" {
+		t.Fatalf("no foreground: %q %v", d, err)
+	}
+	// A foreground the server does not show at all (hidepid): not the
+	// shell's directory either.
+	os.WriteFile(filepath.Join(root, "101", "stat"), []byte("101 (bash) S 100 1 1 0 999"), 0o644)
+	if d, err := run(); err == nil {
+		t.Fatalf("a foreground the server hides: %q", d)
+	}
+}

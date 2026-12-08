@@ -388,8 +388,7 @@ var windowsPath = regexp.MustCompile(`^/[A-Za-z]:(/|$)`).MatchString
 // time. capped says it stopped at limit. It runs find on the server
 // where it can, which lists a whole disk quickly, and walks the folders
 // over SFTP where it cannot: on a server without a POSIX shell or find,
-// on Windows, and with sudo (Host.SFTPSudo), whose find would not see
-// what its SFTP does. The kernel's, devices' and runtime's folders of a
+// on Windows, and as root, whose find would not see what its SFTP does. The kernel's, devices' and runtime's folders of a
 // whole disk are left out, links are not followed into, and what cannot
 // be read is passed over.
 func (c *Client) Search(ctx context.Context, root, pattern string, limit int, found func(Match)) (capped bool, err error) {
@@ -397,7 +396,7 @@ func (c *Client) Search(ctx context.Context, root, pattern string, limit int, fo
 		limit = SearchLimit
 	}
 	root = path.Clean(root)
-	if c.conn != nil && c.sudo == nil && path.IsAbs(root) && !windowsPath(root) {
+	if c.conn != nil && c.root == nil && path.IsAbs(root) && !windowsPath(root) {
 		if home, _ := c.Home(); !windowsPath(home) {
 			stat := func(ctx context.Context, p string) (Entry, error) {
 				fi, err := withCtx(ctx, func() (fs.FileInfo, error) { return c.c.Stat(p) })

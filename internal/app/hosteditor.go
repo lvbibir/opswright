@@ -54,8 +54,6 @@ type hostForm struct {
 	// the setting's; termCustom edits it as text rather than a preset.
 	term       string
 	termCustom bool
-	// sftpSudo runs the host's SFTP through sudo (Host.SFTPSudo)
-	sftpSudo bool
 	// terminalSu runs the host's terminals as root with su -
 	// (Host.TerminalSu), suPrompt the prompt they wait for
 	// (Host.TerminalSuPrompt), suPass the password typed then, kept in
@@ -151,7 +149,6 @@ func (a *App) openEditor(h *assets.Host) {
 			}
 			f.startupOrig = f.startup
 		}
-		f.sftpSudo = h.SFTPSudo
 		if h.SSH() {
 			f.terminalSu, f.suPrompt = h.TerminalSu, h.TerminalSuPrompt
 			f.suPassOrig = h.TerminalSu && a.kc.Has(keychain.HostElevate(h.ID))
@@ -270,7 +267,6 @@ func (a *App) SaveForm(m locales.Messages) bool {
 	h.GatewayID = f.gateway
 	h.Encoding = string(f.encoding)
 	h.Term = f.term
-	h.SFTPSudo = f.sftpSudo
 	h.TerminalSu, h.TerminalSuPrompt = false, ""
 	if h.SSH() && f.terminalSu {
 		// The prompt is checked with the rest of the host (Validate);
@@ -454,9 +450,6 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 						}
 						if proto == assets.ProtoSSH {
 							fileProtocolField(c, m, tok, f)
-							if fileProtocols[f.fileProtoIdx] != assets.FileSCP {
-								sftpSudoField(c, m, tok, f)
-							}
 							a.terminalSuField(c, m, tok, f)
 							a.startupField(c, m, tok, f)
 						} else {
@@ -697,17 +690,6 @@ func (a *App) terminalSuField(c *ui.Context, m locales.Messages, tok theme.Token
 			if a.unlocked() && f.suPass == "" && !f.suPassOrig {
 				ui.Text(c, m.TerminalSuNeedsPassword()).FontSize(theme.Caption).TextColor(tok.Warning)
 			}
-		})
-	})
-}
-
-// sftpSudoField is whether the host's files panes open the files as
-// root, through sudo.
-func sftpSudoField(c *ui.Context, m locales.Messages, tok theme.Tokens, f *hostForm) {
-	ui.Field(c, m.SftpSudo(), func() {
-		ui.Column(c).Gap(4).FillWidth().Children(func() {
-			formCheckbox(c.Key("f:sudo"), &f.sftpSudo, m.SftpSudoOn())
-			ui.Text(c, m.SftpSudoHint()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 		})
 	})
 }

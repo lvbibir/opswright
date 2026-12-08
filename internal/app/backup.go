@@ -230,7 +230,7 @@ func (a *App) restoreBackup(m locales.Messages, p backupPayload) error {
 			}
 		}
 	}
-	tx := &secretTx{kc: a.kc}
+	tx := a.newSecretTx()
 	var changes []keychain.Change
 	for _, key := range backupSecretKeys(snap, p.Settings.AIProviders) {
 		if v := p.Secrets[key]; len(v) > 0 {

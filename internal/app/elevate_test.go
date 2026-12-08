@@ -92,7 +92,10 @@ func TestElevateTyped(t *testing.T) {
 	if err := a.kc.Set(keychain.HostStartup(h.ID), []byte("source env")); err != nil {
 		t.Fatal(err)
 	}
-	h.TerminalSu, h.Startup, h.TerminalDir = true, true, "/srv"
+	// The monitor reads this host as root through a shell of its own
+	// (toolRunner), which would type into this server as well: the bar is
+	// off, so that the log holds what the terminal alone typed.
+	h.TerminalSu, h.Startup, h.TerminalDir, h.Metrics = true, true, "/srv", assets.MetricsOff
 	if _, err := a.Store().Update(h); err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +135,9 @@ func TestElevateAfterUnlock(t *testing.T) {
 	if err := a.kc.Set(keychain.HostElevate(h.ID), []byte("rootpw")); err != nil {
 		t.Fatal(err)
 	}
-	h.TerminalSu = true
+	// The bar is off: the monitor's own root shell would type into this
+	// server too, and this log is the terminal's alone.
+	h.TerminalSu, h.Metrics = true, assets.MetricsOff
 	if _, err := a.Store().Update(h); err != nil {
 		t.Fatal(err)
 	}

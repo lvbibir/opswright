@@ -68,9 +68,10 @@ func (a *App) sshConn(cn *conn) *conn {
 // Docker read through: a local shell that runs in a Unix environment is
 // read on this computer, the terminal of the tab that runs it its source,
 // else the terminal of the focused pane's tab that holds the connection to
-// its server is, over SSH. A nil runner says the pane's host can run none
-// of their commands; a nil pane (with a runner) that the tab has no
-// terminal to read them for.
+// its server is, over SSH. A host that elevates is read as root, through a
+// shell the usage panel and Docker share (toolRunner). A nil runner says
+// the pane's host can run none of their commands; a nil pane (with a
+// runner) that the tab has no terminal to read them for.
 func (a *App) toolSource(cn *conn) (*conn, session.Runner) {
 	if cn == nil {
 		return nil, nil
@@ -91,6 +92,9 @@ func (a *App) toolSource(cn *conn) (*conn, session.Runner) {
 	tc := a.sshConn(cn)
 	if tc == nil || tc.s.Status().State != session.Connected {
 		return tc, nil
+	}
+	if r := a.toolRunner(h, tc, false); r != nil {
+		return tc, r
 	}
 	return tc, session.SSH{Client: tc.s.Client()}
 }

@@ -34,19 +34,30 @@ func (s *Session) Tag() (string, bool) {
 	return s.tag, s.tagged && s.shell != nil
 }
 
-// cwdBody prints the directory of the shell whose environment holds
-// tag, from Linux's /proc: of the processes holding it, the one whose
-// parent does not (sshd), as the programs the shell runs inherit it.
-// Without a tag (a server that took no LC_* variable, as RHEL's lists
-// them one by one) it is the one process on a terminal that the sshd
-// serving this connection started: the shell, if the connection runs no
-// other. That sshd is found going up from $$, the sh the body runs in
-// (cwdScript's, or the probe shell's), which is on no terminal itself.
-// It exits 1 when it finds none, and holds no single quote or newline.
-func cwdBody(tag string) string { return shellBody(tag, `readlink "$d/cwd"; exit 0`) }
+// cwdBody prints the directory of the terminal's shell, from Linux's
+// /proc: of the process in the foreground of its terminal, which su and
+// sudo -i make another user's, and of the shell itself while nothing else
+// is in the foreground. It finds the shell as shellBody does, then reads
+// the foreground's directory; a foreground it may not read (another
+// user's, a setuid program's, or one a server hides with hidepid) ends
+// the read rather than falling back to the shell's own directory, which
+// is not the terminal's then. It exits 1 when it finds none, and holds no
+// single quote or newline.
+func cwdBody(tag string) string {
+	return shellBody(tag, `g=$(sed "s/.*) //" "$d/stat" 2>/dev/null | cut -d" " -f6); `+
+		`f=$d; case ${g:-0} in 0|-1) ;; *) f=$p/$g ;; esac; `+
+		`readlink "$f/cwd" 2>/dev/null || exit 1; exit 0`)
+}
 
-// shellBody finds the shell as cwdBody does and runs then with d its
-// directory in /proc (p); it exits 1 when it finds none.
+// shellBody finds the terminal's shell and runs then with d its
+// directory in /proc (p); it exits 1 when it finds none. With a tag it
+// is the process whose environment holds it and whose parent's does not
+// (sshd), as the programs the shell runs inherit it; without one (a
+// server that took no LC_* variable, as RHEL's lists them one by one) it
+// is the one process on a terminal that the sshd serving this connection
+// started: the shell, if the connection runs no other. That sshd is
+// found going up from $$, the sh the body runs in (cwdScript's, or the
+// probe shell's), which is on no terminal itself.
 func shellBody(tag, then string) string {
 	head := `p=/proc; m=$$; pp() { sed "s/.*) //" "$1/stat" 2>/dev/null | cut -d" " -f2; }; `
 	if tag != "" {

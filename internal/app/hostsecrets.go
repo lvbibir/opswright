@@ -183,7 +183,7 @@ func (a *App) saveHostForm(m locales.Messages, f *hostForm, h assets.Host) (asse
 
 // saveHostSecrets compensates secret changes if metadata cannot be saved.
 func (a *App) saveHostSecrets(h assets.Host, fresh bool, changes []keychain.Change) (assets.Host, error) {
-	tx := &secretTx{kc: a.kc}
+	tx := a.newSecretTx()
 	err := tx.setBatch(changes)
 	var saved assets.Host
 	if err == nil {
@@ -220,7 +220,7 @@ func (a *App) deleteHostSecrets(id string) error {
 	if !ownSecrets && !a.unlocked() {
 		return a.store.Delete(id)
 	}
-	tx := &secretTx{kc: a.kc}
+	tx := a.newSecretTx()
 	changes := append(hostSecretDeletes(id), keychain.Change{Key: keychain.HostElevate(id), Delete: true})
 	if err := tx.setBatch(changes); err != nil {
 		return &keychainDeleteError{errors.Join(err, tx.rollback())}

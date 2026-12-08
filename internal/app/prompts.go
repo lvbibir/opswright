@@ -418,7 +418,6 @@ func (a *App) sameSecretFailures(c *conn, key string) []*conn {
 
 func (a *App) promptsView(c *ui.Context, m locales.Messages) {
 	a.checkFailures(m)
-	a.sudoPromptView(c, m)
 	a.challengeView(c, m)
 	a.importView(c, m)
 	a.exportView(c, m)

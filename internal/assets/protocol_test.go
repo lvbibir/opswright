@@ -18,10 +18,10 @@ func fieldIs(err error, field, reason string) bool {
 func TestStreamHostNormalize(t *testing.T) {
 	tn := Host{Protocol: ProtoTelnet, Address: " switch.lan ", User: "admin", GatewayID: "x", CwdFollow: true,
 		Metrics: MetricsOn, AskPassphrase: true, Serial: &SerialLine{Device: "COM1"}, AIPolicy: AIPolicy{Mode: "full"},
-		TerminalDir: "/srv", RemoteDir: "/srv", LocalDir: "/tmp", SFTPSudo: true, FileProtocol: FileSCP}
+		TerminalDir: "/srv", RemoteDir: "/srv", LocalDir: "/tmp", FileProtocol: FileSCP}
 	tn.Normalize()
 	if tn.Port != 23 || tn.Auth != AuthNone || tn.GatewayID != "" || tn.CwdFollow || tn.Metrics != MetricsFollow ||
-		tn.AskPassphrase || tn.Serial != nil || tn.AIPolicy.Mode != "" || tn.TerminalDir != "" || tn.RemoteDir != "" || tn.LocalDir != "" || tn.SFTPSudo || tn.FileProtocol != FileAuto {
+		tn.AskPassphrase || tn.Serial != nil || tn.AIPolicy.Mode != "" || tn.TerminalDir != "" || tn.RemoteDir != "" || tn.LocalDir != "" || tn.FileProtocol != FileAuto {
 		t.Fatalf("telnet %+v", tn)
 	}
 	if err := tn.Validate(); err != nil {
@@ -223,14 +223,13 @@ func TestHostTerm(t *testing.T) {
 	}
 }
 
-// TestHostFileProtocol: an SSH host's files protocol is one of three,
-// and scp's leaves sudo off, which only SFTP runs.
+// TestHostFileProtocol: an SSH host's files protocol is one of three.
 func TestHostFileProtocol(t *testing.T) {
 	for _, p := range []FileProtocol{FileAuto, FileSFTP, FileSCP} {
-		h := Host{Address: "h", User: "u", FileProtocol: " " + p + " ", SFTPSudo: true}
+		h := Host{Address: "h", User: "u", FileProtocol: " " + p + " "}
 		h.Normalize()
-		if h.FileProtocol != p || h.SFTPSudo != (p != FileSCP) {
-			t.Errorf("%q: protocol %q sudo %v", p, h.FileProtocol, h.SFTPSudo)
+		if h.FileProtocol != p {
+			t.Errorf("%q: protocol %q", p, h.FileProtocol)
 		}
 		if err := h.Validate(); err != nil {
 			t.Errorf("%q: %v", p, err)

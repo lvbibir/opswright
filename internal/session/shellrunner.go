@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"strconv"
 	"strings"
@@ -53,10 +52,11 @@ const shellKillWait = 3 * time.Second
 // before the mark, bracketed paste off, so readline (bash's line editor)
 // writes no \x1b[?2004h/l and no carriage returns around a line, no echo,
 // so what is typed is not read back, no onlcr, so a newline is one byte,
-// noflsh, so the mark typed behind a command survives a Ctrl-C, and no
-// prompt, so nothing between answers is the shell's own. bind is bash's;
-// a shell without it has no readline to quiet.
-const shellPreamble = `set +e 2>/dev/null; bind 'set enable-bracketed-paste off' 2>/dev/null; stty -echo -onlcr noflsh 2>/dev/null; PS1=; PS2=; PROMPT_COMMAND=; unset PROMPT_COMMAND 2>/dev/null`
+// noflsh, so the mark typed behind a command survives a Ctrl-C, no prompt
+// and nothing printed before a command, so nothing between answers is the
+// shell's own. bind and PS0 are bash's; a shell without them has neither
+// to quiet.
+const shellPreamble = `set +e 2>/dev/null; bind 'set enable-bracketed-paste off' 2>/dev/null; stty -echo -onlcr noflsh 2>/dev/null; PS0=; PS1=; PS2=; PROMPT_COMMAND=; unset PROMPT_COMMAND 2>/dev/null`
 
 // NewShellRunner opens a shell on client, quiets it, and returns a runner
 // that types commands into it. The caller owns client: closing the runner
@@ -125,13 +125,15 @@ func (r *ShellRunner) read(out io.Reader) {
 // lose it.
 func (r *ShellRunner) ready() error {
 	tag := newTag()
-	line := shellPreamble + `; printf '\n__%s__\n' ` + tag
+	// The mark is written from a variable and bracketed, so that a shell
+	// echoing what is typed is never taken to have printed it.
+	line := shellPreamble + `; m=__` + tag + `__; printf '\n[%s]\n' "$m"`
 	for i := 0; i < shellReadyTries; i++ {
 		if _, err := io.WriteString(r.in, line+"\n"); err != nil {
 			return err
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), shellReadyTryWait)
-		_, err := r.readUntil(ctx, []byte("__"+tag+"__"))
+		_, err := r.readUntil(ctx, []byte("\n[__"+tag+"__]"))
 		cancel()
 		if err == nil {
 			// What the shell printed while getting ready is not the first
@@ -146,18 +148,9 @@ func (r *ShellRunner) ready() error {
 			return err
 		}
 	}
-	return fmt.Errorf("session: the shell answered nothing; it said: %s", r.seen())
-}
-
-// seen is what the shell has printed but not yet answered, for an error.
-func (r *ShellRunner) seen() string {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	b := r.pending
-	if len(b) > 400 {
-		b = b[len(b)-400:]
-	}
-	return strconv.QuoteToASCII(string(b))
+	// What the shell printed is not said: the password may be in it,
+	// where a terminal still echoes what is typed.
+	return errors.New("session: the shell answered nothing")
 }
 
 // Run types body into the shell and returns its exit status, streaming
@@ -169,11 +162,14 @@ func (r *ShellRunner) Run(ctx context.Context, body string, out io.Writer) (int,
 		return -1, err
 	}
 	// The mark is a separate, later line so that a Ctrl-C, which abandons
-	// the rest of the line it interrupts, cannot take it with it.
-	if _, err := io.WriteString(r.in, `printf '\n__%s__ %s\n' `+tag+` $?`+"\n"); err != nil {
+	// the rest of the line it interrupts, cannot take it with it. It is
+	// written from a variable and bracketed, so that a shell echoing what
+	// is typed is never taken to have printed it; the status is kept
+	// before the assignment, which would make it 0.
+	if _, err := io.WriteString(r.in, `n=$?; m=__`+tag+`__; printf '\n[%s] %s\n' "$m" "$n"`+"\n"); err != nil {
 		return -1, err
 	}
-	mark := []byte("\n__" + tag + "__ ")
+	mark := []byte("\n[__" + tag + "__] ")
 	before, err := r.readUntil(ctx, mark)
 	if err != nil {
 		r.interrupt(mark, out)
@@ -191,6 +187,107 @@ func (r *ShellRunner) Run(ctx context.Context, body string, out io.Writer) (int,
 		return -1, errors.New("session: the shell's status was unreadable")
 	}
 	return code, nil
+}
+
+// stream hands what the shell prints to out as it comes, up to mark, which
+// is left in pending with what follows it. The bytes at the end that may
+// still turn out to be the start of the mark are held back until the
+// output after them arrives, so that a mark split across reads is still
+// found; nothing else waits.
+func (r *ShellRunner) stream(ctx context.Context, mark []byte, out io.Writer) error {
+	// flush takes what pending holds: everything before the mark when it
+	// is there, else all but the bytes that may begin it. It reports
+	// whether the mark was found.
+	flush := func() bool {
+		r.mu.Lock()
+		p := r.pending
+		found := false
+		if i := bytes.Index(p, mark); i >= 0 {
+			r.pending = append([]byte(nil), p[i+len(mark):]...)
+			p, found = p[:i], true
+		} else {
+			n := partialTail(p, mark)
+			r.pending = append([]byte(nil), p[len(p)-n:]...)
+			p = p[:len(p)-n]
+		}
+		r.mu.Unlock()
+		if out != nil && len(p) > 0 {
+			out.Write(p)
+		}
+		return found
+	}
+	for {
+		if flush() {
+			return nil
+		}
+		select {
+		case <-ctx.Done():
+			if flush() {
+				return nil // it ended just as the context did
+			}
+			return ctx.Err()
+		case chunk, ok := <-r.chunks:
+			if !ok {
+				if flush() {
+					return nil
+				}
+				return r.ended()
+			}
+			r.mu.Lock()
+			r.pending = append(r.pending, chunk...)
+			r.mu.Unlock()
+		}
+	}
+}
+
+// partialTail is how many bytes at the end of p may still turn out to be
+// the start of mark: the longest prefix of mark that p ends with.
+func partialTail(p, mark []byte) int {
+	for n := min(len(mark)-1, len(p)); n > 0; n-- {
+		if bytes.HasSuffix(p, mark[:n]) {
+			return n
+		}
+	}
+	return 0
+}
+
+// RunFramed types body into the shell and reads what it prints as it
+// comes, split at the three marks body prints itself: what comes before
+// the first is dropped (what the shell printed while it read what was
+// typed, and its echo), what comes between the first and the second goes
+// to out, the line after the second is returned, and what comes between
+// the second and the third goes to tail. Nothing is typed after body, so
+// that a terminal echoing what is typed cannot put an end to the command
+// before it is over; what the shell prints after the third mark is left
+// behind, and dropped by the next command. A cancelled ctx interrupts the
+// command and drops what it printed: the caller closes the shell.
+func (r *ShellRunner) RunFramed(ctx context.Context, body string, marks [3][]byte, out, tail io.Writer) ([]byte, error) {
+	r.clear()
+	if _, err := io.WriteString(r.in, body+"\n"); err != nil {
+		return nil, err
+	}
+	if err := r.stream(ctx, marks[0], nil); err != nil {
+		return nil, r.stop(err)
+	}
+	if err := r.stream(ctx, marks[1], out); err != nil {
+		return nil, r.stop(err)
+	}
+	line, err := r.readLine(ctx)
+	if err != nil {
+		return nil, r.stop(err)
+	}
+	if err := r.stream(ctx, marks[2], tail); err != nil {
+		return nil, r.stop(err)
+	}
+	return line, nil
+}
+
+// stop ends a command a cancelled RunFramed left running: the shell is
+// interrupted, and what it printed is dropped.
+func (r *ShellRunner) stop(err error) error {
+	io.WriteString(r.in, "\x03")
+	r.clear()
+	return err
 }
 
 // interrupt stops the command a cancelled Run left running, then reads to

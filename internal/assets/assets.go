@@ -105,11 +105,7 @@ type Host struct {
 	TerminalDir string `json:"terminalDir,omitempty"`
 	RemoteDir   string `json:"remoteDir,omitempty"`
 	LocalDir    string `json:"localDir,omitempty"`
-	// SFTPSudo runs the SFTP server of an SSH host's Files panes as root
-	// through sudo, which the login password, or one typed, answers.
-	SFTPSudo bool `json:"sftpSudo,omitempty"`
-	// FileProtocol is how an SSH host's Files panes reach its files;
-	// with scp, SFTPSudo is off.
+	// FileProtocol is how an SSH host's Files panes reach its files.
 	FileProtocol FileProtocol `json:"fileProtocol,omitempty"`
 	// Startup is set when an SSH host's terminals type commands each
 	// time their shell starts, after the cd to TerminalDir; the commands
@@ -241,9 +237,6 @@ func (h *Host) Normalize() {
 	} else {
 		h.Serial, h.NewLine, h.LocalEcho, h.Backspace = nil, "", false, ""
 		h.TerminalDir, h.RemoteDir, h.LocalDir = cleanDir(h.TerminalDir), cleanDir(h.RemoteDir), cleanDir(h.LocalDir)
-		if h.FileProtocol == FileSCP {
-			h.SFTPSudo = false
-		}
 	}
 	if h.Auth == "" {
 		h.Auth = AuthAsk

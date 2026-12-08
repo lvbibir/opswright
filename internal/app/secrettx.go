@@ -11,6 +11,22 @@ import (
 type secretTx struct {
 	kc   *keychain.Keychain
 	undo []func() error
+	// changed is told after every write that took effect, so that what
+	// is remembered about the store (a host's su password) is not kept
+	// past a change to it.
+	changed func()
+}
+
+// newSecretTx is a secretTx of this app, which forgets what it remembers
+// about the store whenever one of its writes lands.
+func (a *App) newSecretTx() *secretTx {
+	return &secretTx{kc: a.kc, changed: func() { a.forgetToolElevates() }}
+}
+
+func (t *secretTx) landed() {
+	if t.changed != nil {
+		t.changed()
+	}
 }
 
 // before remembers what key holds now, for rollback.
@@ -31,7 +47,11 @@ func (t *secretTx) set(key string, v []byte) error {
 	if err := t.before(key); err != nil {
 		return err
 	}
-	return t.kc.Set(key, v)
+	if err := t.kc.Set(key, v); err != nil {
+		return err
+	}
+	t.landed()
+	return nil
 }
 
 // setBatch captures the old values before one encrypted-store commit.
@@ -49,7 +69,11 @@ func (t *secretTx) setBatch(changes []keychain.Change) error {
 	}
 	// Include the batch in rollback even when an injected backend partially fails.
 	t.undo = append(t.undo, func() error { return t.kc.Apply(undo) })
-	return t.kc.Apply(changes)
+	if err := t.kc.Apply(changes); err != nil {
+		return err
+	}
+	t.landed()
+	return nil
 }
 
 func (t *secretTx) delete(key string) error {
@@ -63,7 +87,11 @@ func (t *secretTx) delete(key string) error {
 	if err := t.before(key); err != nil {
 		return err
 	}
-	return t.kc.Delete(key)
+	if err := t.kc.Delete(key); err != nil {
+		return err
+	}
+	t.landed()
+	return nil
 }
 
 // rollback puts every changed key back, newest first.
@@ -73,6 +101,7 @@ func (t *secretTx) rollback() error {
 		errs = append(errs, t.undo[i]())
 	}
 	t.undo = nil
+	t.landed()
 	return errors.Join(errs...)
 }
 

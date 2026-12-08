@@ -323,7 +323,7 @@ func (a *App) SaveCredForm(m locales.Messages) bool {
 	if f.isNew {
 		cr.ID = assets.NewID()
 	}
-	tx := &secretTx{kc: a.kc}
+	tx := a.newSecretTx()
 	fail := func(msg string) bool {
 		if rerr := tx.rollback(); rerr != nil {
 			msg = m.ErrKeychainRestore(msg, secretStoreErrorText(m, rerr))

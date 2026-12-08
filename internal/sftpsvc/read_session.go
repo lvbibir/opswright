@@ -48,7 +48,7 @@ func (c *Client) operationClient(ctx context.Context) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if c.sudo == nil && c.protocol != SCPOnly {
+	if c.root == nil && c.protocol != SCPOnly {
 		if sub := c.operations.take(); sub != nil {
 			return sub, nil
 		}
@@ -101,8 +101,8 @@ func (c *Client) negotiateOperation(ctx context.Context) (*Client, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if c.sudo != nil {
-		return c.sudoOperation(ctx)
+	if c.root != nil {
+		return c.rootOperation(ctx)
 	}
 	if c.protocol == SCPOnly || c.protocol == Auto && withoutSFTP(c.conn) {
 		return c.scpOperation()
@@ -201,9 +201,9 @@ func (sub *Client) release(ctx context.Context, err error) {
 }
 
 // poolable says sub is a plain SFTP channel of its own, still open: not
-// sudo's (its server runs as root) nor scp's.
+// root's (its server runs as root) nor scp's.
 func (sub *Client) poolable() bool {
-	return sub.operation != nil && sub.sudo == nil && !sub.scp && sub.operations != nil &&
+	return sub.operation != nil && sub.root == nil && !sub.scp && sub.operations != nil &&
 		sub.closed != nil && sub.closed.Err() == nil
 }
 

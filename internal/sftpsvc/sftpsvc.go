@@ -68,8 +68,8 @@ type Client struct {
 	scp bool
 	// protocol is how the Client's channels reach the files.
 	protocol Protocol
-	// sudo is set when each channel runs the SFTP server through sudo.
-	sudo *sudoAuth
+	// root is set when each channel runs the SFTP server as root, through su.
+	root *rootAuth
 	// closed ends when the Client closes, and with it the channels of
 	// the transfers it opened (Transfers).
 	closed     context.Context
