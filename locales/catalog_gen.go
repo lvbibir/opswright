@@ -234,6 +234,26 @@ func (msgs Messages) CloseBehaviorNote() string {
 	return Catalog.Format(msgs.locale, "closeBehaviorNote", nil)
 }
 
+// CloseTabsBeforeQuit says "Close all tabs before closing the window"
+// in the language the app shows.
+func CloseTabsBeforeQuit() string { return In(i18n.Locale()).CloseTabsBeforeQuit() }
+
+// CloseTabsBeforeQuit says "Close all tabs before closing the window"
+// in the language of msgs.
+func (msgs Messages) CloseTabsBeforeQuit() string {
+	return Catalog.Format(msgs.locale, "closeTabsBeforeQuit", nil)
+}
+
+// CloseTabsBeforeQuitNote says "When closing the window is set to quit and tabs are open, it closes them all and keeps Opswright running; the next cl…"
+// in the language the app shows.
+func CloseTabsBeforeQuitNote() string { return In(i18n.Locale()).CloseTabsBeforeQuitNote() }
+
+// CloseTabsBeforeQuitNote says "When closing the window is set to quit and tabs are open, it closes them all and keeps Opswright running; the next cl…"
+// in the language of msgs.
+func (msgs Messages) CloseTabsBeforeQuitNote() string {
+	return Catalog.Format(msgs.locale, "closeTabsBeforeQuitNote", nil)
+}
+
 // TrayOpenPanel says "Open Main Panel"
 // in the language the app shows.
 func TrayOpenPanel() string { return In(i18n.Locale()).TrayOpenPanel() }

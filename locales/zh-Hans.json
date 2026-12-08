@@ -20,6 +20,8 @@
   "closeToTray": "隐藏到系统托盘",
   "closeQuit": "退出 Opswright",
   "closeBehaviorNote": "隐藏到托盘后，会话和后台服务继续运行",
+  "closeTabsBeforeQuit": "关闭窗口前先关闭所有标签页",
+  "closeTabsBeforeQuitNote": "关闭窗口时选择退出且仍有打开的标签页时，先关闭全部标签页并保持程序运行，再次关闭才退出；关闭后直接退出。有未保存改动的编辑器会先询问",
   "trayOpenPanel": "打开主面板",
   "trayShortcuts": "快捷菜单",
   "trayPanelFailed": "无法打开托盘面板",

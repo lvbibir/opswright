@@ -401,6 +401,11 @@ func (a *App) prefGeneral(c *ui.Context, m locales.Messages, tok theme.Tokens, s
 				*changed = true
 			}
 		})
+		g.row(m.CloseTabsBeforeQuit(), m.CloseTabsBeforeQuitNote(), func() {
+			if formSwitch(c.Key("closetabsbeforequit"), &s.CloseTabsBeforeQuit).Label(m.CloseTabsBeforeQuit()).Changed() {
+				*changed = true
+			}
+		})
 		g.row(m.TrayIconStyle(), m.TrayIconStyleNote(), func() {
 			cur := m.TrayIconMono()
 			if s.TrayIcon == settings.TrayIconColor {

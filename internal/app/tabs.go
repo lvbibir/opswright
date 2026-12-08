@@ -761,13 +761,46 @@ func (a *App) copyTabAddress(t *layout.Tab) {
 	}
 }
 
-// HasPanes reports whether any pane is open.
-func (a *App) HasPanes() bool { return len(a.ws.Tabs) > 0 }
+// hasPanes reports whether any pane is open.
+func (a *App) hasPanes() bool { return len(a.ws.Tabs) > 0 }
 
 // CloseAllPanes closes every pane and its connection, as the tab menu's
 // "close all tabs" does, leaving the workspace on the welcome page.
 func (a *App) CloseAllPanes() {
 	a.closeTabs(func(int, *layout.Tab) bool { return true })
+}
+
+// CloseTabsOnQuit handles a window close that would quit: when the
+// preference asks for it and tabs are open, it closes them all and reports
+// true, so the app keeps running; otherwise it reports false and the
+// caller quits. An editor with unsaved changes keeps its window, asks
+// what to do with them and closes nothing.
+func (a *App) CloseTabsOnQuit() bool {
+	if !a.settings.CloseTabsBeforeQuit || !a.hasPanes() {
+		return false
+	}
+	if a.askDirtyEditors() {
+		return true
+	}
+	a.CloseAllPanes()
+	return true
+}
+
+// askDirtyEditors asks each editor with unsaved changes what to do with
+// them, as closing its window does, and says whether any did. Its window
+// comes to the front, for the question is drawn there.
+func (a *App) askDirtyEditors() bool {
+	asked := false
+	for _, c := range a.conns {
+		if c.ed == nil || a.editorClosing(c) {
+			continue
+		}
+		asked = true
+		if w := c.ed.win; w != nil {
+			w.Focus()
+		}
+	}
+	return asked
 }
 
 // closeTabs closes the tabs that close says to, by their place and tab.

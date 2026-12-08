@@ -946,15 +946,15 @@ func TestClosingFilesFocusesFirstTerminal(t *testing.T) {
 	}
 }
 
-// TestCloseAllPanes: a window close with panes open ends them all, so the
-// app stays running; HasPanes says whether any is open.
+// TestCloseAllPanes: closing every tab ends all its panes, so the app
+// stays running; hasPanes says whether any is open.
 func TestCloseAllPanes(t *testing.T) {
 	a, _ := newTestApp(t)
-	if a.HasPanes() {
+	if a.hasPanes() {
 		t.Fatal("a fresh app reports panes")
 	}
 	a.CloseAllPanes() // nothing open
-	if a.HasPanes() || len(a.conns) != 0 {
+	if a.hasPanes() || len(a.conns) != 0 {
 		t.Fatal("closing nothing changed the workspace")
 	}
 	pane := func(k layout.Kind) *conn {
@@ -966,15 +966,59 @@ func TestCloseAllPanes(t *testing.T) {
 	first := a.ws.Open(pane(layout.Terminal).item())
 	a.ws.Place(pane(layout.Files).item(), first.Focus, layout.Right)
 	a.ws.Open(pane(layout.Monitor).item())
-	if !a.HasPanes() {
+	if !a.hasPanes() {
 		t.Fatal("open panes not reported")
 	}
 	if n := len(a.conns); n != 3 {
 		t.Fatalf("%d panes before closing, want 3", n)
 	}
 	a.CloseAllPanes()
-	if a.HasPanes() || len(a.conns) != 0 || len(a.ws.Tabs) != 0 {
+	if a.hasPanes() || len(a.conns) != 0 || len(a.ws.Tabs) != 0 {
 		t.Fatalf("%d panes, %d tabs left after closing all", len(a.conns), len(a.ws.Tabs))
+	}
+}
+
+// TestCloseTabsOnQuit: a window close that would quit closes the open
+// tabs and keeps the app running only when the preference asks for it,
+// and an editor with unsaved changes keeps everything open to ask.
+func TestCloseTabsOnQuit(t *testing.T) {
+	a, _ := newTestApp(t)
+	if a.CloseTabsOnQuit() {
+		t.Fatal("a close with nothing open kept the app running")
+	}
+	a.nextConn++
+	c := &conn{id: a.nextConn, kind: layout.Terminal}
+	a.conns[c.id] = c
+	a.ws.Open(c.item())
+	s := a.Settings()
+	s.CloseTabsBeforeQuit = false
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	if a.CloseTabsOnQuit() || !a.hasPanes() {
+		t.Fatal("the preference off did not leave the tabs for the caller to quit with")
+	}
+	s.CloseTabsBeforeQuit = true
+	if err := a.ApplySettings(s); err != nil {
+		t.Fatal(err)
+	}
+	// An editor with unsaved changes asks in its own window: nothing closes.
+	c.ed = &edWin{}
+	c.ed.dirty.Store(true)
+	if !a.CloseTabsOnQuit() || !a.hasPanes() || len(a.conns) != 1 {
+		t.Fatal("an editor with unsaved changes did not keep the tabs open")
+	}
+	// The question is asked on the UI thread, as the frame would.
+	a.drain()
+	if !c.ed.closeOpen {
+		t.Fatal("the editor was not asked what to do with its changes")
+	}
+	c.ed.dirty.Store(false)
+	if !a.CloseTabsOnQuit() || a.hasPanes() || len(a.conns) != 0 {
+		t.Fatalf("the preference on left %d tabs, %d connections", len(a.ws.Tabs), len(a.conns))
+	}
+	if a.CloseTabsOnQuit() {
+		t.Fatal("a later close with none open kept the app running")
 	}
 }
 
