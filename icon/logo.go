@@ -8,7 +8,7 @@ import (
 )
 
 // logo is logo.jpg at the side the UI draws it, rendered by gen.go: the
-// 4096px source costs a decode of 80MB on every launch.
+// full-size source would otherwise be decoded on every launch.
 //
 //go:embed logo-ui.png
 var logo []byte

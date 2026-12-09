@@ -8,8 +8,8 @@
 // It writes resources/icon.png, a rounded square nearly edge to edge, which
 // mygo build turns into the Windows icons; resources/icon-dev.png, the same
 // grid for mygo dev, which does not ship the dev icon; and icon/logo-ui.png,
-// the logo the interface draws, which would take 80MB to decode from the
-// 4096px source at every launch.
+// the logo the interface draws, which would otherwise be decoded from the
+// full-size source on every launch.
 package main
 
 import (
