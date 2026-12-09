@@ -84,14 +84,26 @@ func (a *App) connectGateway(m locales.Messages, gw assets.Gateway) {
 	}
 }
 
-// gatewayCredSelect picks the credential that logs in to the gateway.
+// gatewayCredSelect picks the credential that logs in to the gateway, or
+// makes a new one without leaving the sheet: the credential sheet
+// replaces the gateway sheet and comes back with the new one chosen.
 func (a *App) gatewayCredSelect(c *ui.Context, m locales.Messages, f *gatewayForm) {
 	var opts, ids []string
 	for _, cr := range a.store.Credentials() {
 		opts, ids = append(opts, cr.Name), append(ids, cr.ID)
 	}
 	if len(opts) == 0 {
-		ui.Text(c, m.GatewayNoCredential()).FontSize(theme.Footnote).TextColor(currentTokens(c).Danger)
+		// With nothing to choose from, a select could not change: a
+		// button opens the credential sheet instead.
+		ui.Column(c).Gap(6).FillWidth().Children(func() {
+			ui.Text(c, m.GatewayNoCredential()).FontSize(theme.Footnote).TextColor(currentTokens(c).Danger)
+			el, ok := pillEl(c, m.NewCredentialChoice(), false, false, false)
+			el.AlignSelf(ui.Start) // a column stretches its children across
+			if ok {
+				a.openCredFormForGateway(f)
+				a.gatewayEditing = false
+			}
+		})
 		return
 	}
 	if f.cred == "" {
@@ -104,9 +116,12 @@ func (a *App) gatewayCredSelect(c *ui.Context, m locales.Messages, f *gatewayFor
 		}
 	}
 	f.credPick = label
-	if formSelect(c.Key("gw:cred"), &f.credPick, opts).Label(m.FieldAuth()).FillWidth().Changed() {
+	if formSelect(c.Key("gw:cred"), &f.credPick, append(opts, m.NewCredentialChoice())).Label(m.FieldAuth()).FillWidth().Changed() {
 		if i := slices.Index(opts, f.credPick); i >= 0 {
 			f.cred = ids[i]
+		} else {
+			a.openCredFormForGateway(f)
+			a.gatewayEditing = false
 		}
 	}
 }
@@ -217,7 +232,7 @@ func (a *App) gatewayView(c *ui.Context, m locales.Messages) {
 			})
 		})
 	}), tok)
-	if !a.gatewayEditing && a.gatewayForm == f {
+	if !a.gatewayEditing && a.gatewayForm == f && (a.credForm == nil || a.credForm.gw != f) {
 		a.gatewayForm = nil
 	}
 }

@@ -51,6 +51,9 @@ type credForm struct {
 	// back is the host editor that opened the sheet ("New credential…"),
 	// shown again with the new credential chosen
 	back *hostForm
+	// gw is the gateway sheet that opened the sheet ("New credential…"),
+	// shown again with the new credential chosen
+	gw *gatewayForm
 	// row is the import row that opened the sheet ("New credential…"),
 	// which takes the credential it saves
 	row *importRow
@@ -157,6 +160,14 @@ func (a *App) openCredFormForRow(r *importRow) {
 	a.credForm.row = r
 }
 
+// openCredFormForGateway opens the sheet for a new credential, which the
+// gateway sheet takes once it is saved. The gateway sheet is hidden
+// while the credential sheet shows, and drawn again when it closes.
+func (a *App) openCredFormForGateway(f *gatewayForm) {
+	a.openCredForm(nil, nil)
+	a.credForm.gw = f
+}
+
 // closeCredForm closes the sheet, back to the host editor that opened it.
 // loadCert shows the certificate already saved with the key.
 func (f *credForm) loadCert(line string) {
@@ -170,6 +181,9 @@ func (a *App) closeCredForm() {
 	a.credForm, a.credEditing = nil, false
 	if f != nil && f.back != nil {
 		a.form, a.editing = f.back, true
+	}
+	if f != nil && f.gw != nil {
+		a.gatewayForm, a.gatewayEditing = f.gw, true
 	}
 }
 
@@ -364,6 +378,9 @@ func (a *App) SaveCredForm(m locales.Messages) bool {
 	a.mu.Unlock()
 	if f.back != nil {
 		f.back.auth = credLabel(m, saved)
+	}
+	if f.gw != nil {
+		f.gw.cred = saved.ID
 	}
 	if f.row != nil {
 		f.row.takeCred(m, saved)

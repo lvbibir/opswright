@@ -74,3 +74,73 @@ func TestGatewayFormSave(t *testing.T) {
 		t.Fatalf("capabilities %+v", got)
 	}
 }
+
+// TestNewCredentialFromGatewayForm: the gateway sheet's "New credential…"
+// opens the credential sheet and comes back with it chosen, keeping what
+// was typed; a credential that cannot be saved, and cancelling, come back
+// too.
+func TestNewCredentialFromGatewayForm(t *testing.T) {
+	a, tt := newTestApp(t)
+	m := locales.In("en")
+	a.openGatewayForm(nil)
+	tt.Frame()
+	f := a.gatewayForm
+	f.name, f.address, f.user = "bastion", "10.0.0.1", "me"
+	// Without a credential to choose, a button opens the credential sheet.
+	mustClick(t, tt, m.NewCredentialChoice())
+	tt.Frame()
+	if cf := a.credForm; cf == nil || cf.gw != f || !a.credEditing || a.gatewayEditing || a.gatewayForm != f {
+		t.Fatalf("credential sheet not shown: gateway %v, credential %v", a.gatewayEditing, a.credEditing)
+	}
+	// A credential that cannot be saved leaves the gateway sheet behind it.
+	mustClick(t, tt, "Save")
+	tt.Frame()
+	if cf := a.credForm; cf == nil || !a.credEditing || a.gatewayEditing || a.gatewayForm != f {
+		t.Fatalf("a nameless credential closed a sheet: gateway %v, credential %v", a.gatewayEditing, a.credEditing)
+	}
+	a.credForm.name, a.credForm.password = "ops", "s3cret"
+	mustClick(t, tt, "Save")
+	tt.Frame()
+	crs := a.store.Credentials()
+	if len(crs) != 1 || !a.gatewayEditing || a.gatewayForm != f || f.cred != crs[0].ID {
+		t.Fatalf("gateway sheet back: %v, credential %q of %+v", a.gatewayEditing, f.cred, crs)
+	}
+	if f.name != "bastion" || f.address != "10.0.0.1" || f.user != "me" {
+		t.Fatalf("typed fields lost: %+v", f)
+	}
+	mustClick(t, tt, "Save")
+	if gs := a.store.Gateways(); len(gs) != 1 || gs[0].CredentialID != crs[0].ID {
+		t.Fatalf("gateways %+v", gs)
+	}
+	// With credentials saved, the select still picks one of them.
+	other, err := a.store.SaveCredential(assets.Credential{Name: "other", Kind: assets.CredPassword})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.openGatewayForm(nil)
+	tt.Frame()
+	f = a.gatewayForm
+	mustClick(t, tt, crs[0].Name)
+	tt.Frame()
+	mustClick(t, tt, other.Name)
+	tt.Frame()
+	if f.cred != other.ID || a.credEditing || !a.gatewayEditing {
+		t.Fatalf("picked credential %q: gateway %v, credential %v", f.cred, a.gatewayEditing, a.credEditing)
+	}
+	// Its last choice opens the credential sheet.
+	mustClick(t, tt, other.Name)
+	tt.Frame()
+	mustClick(t, tt, m.NewCredentialChoice())
+	tt.Frame()
+	if cf := a.credForm; cf == nil || cf.gw != f || !a.credEditing || a.gatewayEditing || a.gatewayForm != f {
+		t.Fatalf("credential sheet not shown from the select: gateway %v, credential %v", a.gatewayEditing, a.credEditing)
+	}
+	// Cancel from the credential sheet returns to the gateway sheet, with
+	// the credential picked and what was typed still there.
+	f.note = "keep me"
+	mustClick(t, tt, "Cancel")
+	tt.Frame()
+	if !a.gatewayEditing || a.gatewayForm != f || f.cred != other.ID || f.note != "keep me" {
+		t.Errorf("cancel lost the gateway sheet: %v, %+v", a.gatewayEditing, f)
+	}
+}
