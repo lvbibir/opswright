@@ -68,6 +68,84 @@ esac`)
 	}
 }
 
+// TestDockerListScriptNoState: a docker whose ps prints no State — 19.03
+// and older leave it out of {{json .}} — has the states of its containers
+// read from their Status.
+func TestDockerListScriptNoState(t *testing.T) {
+	env := fakeDocker(t, `case "$1" in
+version) echo 19.03.15;;
+ps) echo '{"ID":"abc123","Names":"web","Image":"nginx","Status":"Up 5 days (healthy)"}'
+    echo '{"ID":"def456","Names":"job","Image":"busybox","Status":"Exited (0) 1 day ago"}'
+    echo '{"ID":"ghi789","Names":"held","Image":"busybox","Status":"Up 2 hours (Paused)"}'
+    echo '{"ID":"jkl012","Names":"loop","Image":"busybox","Status":"Restarting (1) 5 seconds ago"}'
+    echo '{"ID":"mno345","Names":"new","Image":"busybox","Status":"Created"}';;
+images) ;;
+esac`)
+	cmd := exec.Command("sh", "-c", dockerListScript)
+	cmd.Env = env
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	d, err := ParseDockerList(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []struct {
+		state   string
+		running bool
+	}{
+		{"running", true}, {"exited", false}, {"paused", true}, {"restarting", true}, {"created", false},
+	}
+	if len(d.Containers) != len(want) {
+		t.Fatalf("%+v", d.Containers)
+	}
+	for i, w := range want {
+		c := d.Containers[i]
+		if c.State != w.state || c.Running() != w.running {
+			t.Errorf("%s: state %q running %v, want %q %v", c.Name, c.State, c.Running(), w.state, w.running)
+		}
+	}
+}
+
+// TestContainerStateOf: a State docker printed itself stands, and one it
+// did not print is read from the Status.
+func TestContainerStateOf(t *testing.T) {
+	for _, tc := range []struct{ state, status, want string }{
+		{"running", "Up 2 hours", "running"},
+		{"paused", "Up 2 hours", "paused"},
+		{"exited", "Up 2 hours", "exited"},
+		{"removing", "Removal In Progress", "removing"},
+		{"", "Up 5 days (healthy)", "running"},
+		{"", "Up 5 days (unhealthy)", "running"},
+		{"", "Up 5 seconds (health: starting)", "running"},
+		{"", "Up 2 hours (Paused)", "paused"},
+		{"", "Restarting (1) 5 seconds ago", "restarting"},
+		{"", "Exited (0) 1 day ago", "exited"},
+		{"", "Created", "created"},
+		{"", "Dead", "dead"},
+		{"", "Removal In Progress", ""},
+		{"", "", ""},
+	} {
+		if got := (Container{State: tc.state, Status: tc.status}).stateOf(); got != tc.want {
+			t.Errorf("state %q status %q: %q, want %q", tc.state, tc.status, got, tc.want)
+		}
+	}
+}
+
+// TestDockerImageContainersState: the containers an image lists have
+// their state read the same way.
+func TestDockerImageContainersState(t *testing.T) {
+	out := []byte("@J\n[{\"Id\":\"sha256:5ca1ab1e\"}]\n@H\n@C\n{\"ID\":\"c1\",\"Names\":\"web\",\"Status\":\"Up 2 hours (Paused)\"}\n")
+	d, err := ParseDockerImage(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Containers) != 1 || d.Containers[0].State != "paused" || !d.Containers[0].Running() {
+		t.Errorf("%+v", d.Containers)
+	}
+}
+
 // TestDockerResourceScript runs the resource script on a fake docker and
 // reads the networks, the subnets an inspect adds to them and the
 // volumes it prints.

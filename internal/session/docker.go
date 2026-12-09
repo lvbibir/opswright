@@ -49,7 +49,10 @@ type Container struct {
 	Name    string `json:"Names"`
 	Image   string `json:"Image"`
 	Command string `json:"Command"`
-	State   string `json:"State"` // running, exited, paused, created, restarting, dead
+	// State is the state docker ps printed, or, for a CLI that prints
+	// none of its own, what its Status says: running, paused, restarting,
+	// created, exited, dead or removing.
+	State   string `json:"State"`
 	Status  string `json:"Status"`
 	Ports   string `json:"Ports"`
 	Created string `json:"RunningFor"`
@@ -83,6 +86,48 @@ func (c Container) Label(name string) string {
 // Running reports whether the container runs (paused or not).
 func (c Container) Running() bool {
 	return c.State == "running" || c.State == "paused" || c.State == "restarting"
+}
+
+// containerStates are the states docker ps prints in a container's State.
+var containerStates = []string{"running", "paused", "restarting", "created", "exited", "dead", "removing"}
+
+// stateOf is the container's state as the panel shows it. A state docker
+// printed in State stands; where it prints none — docker 19.03 and older
+// leave State out of {{json .}} — the Status says it instead ("Up 5 days
+// (healthy)", "Up 2 hours (Paused)", "Restarting (1) 5 seconds ago",
+// "Exited (0) 1 day ago"). A State that is none of docker's own, and a
+// Status that says nothing of it, are left as they are.
+func (c Container) stateOf() string {
+	if slices.Contains(containerStates, c.State) {
+		return c.State
+	}
+	s := strings.ToLower(strings.TrimSpace(c.Status))
+	switch {
+	case strings.HasPrefix(s, "restarting"):
+		return "restarting"
+	case strings.Contains(s, "(paused)"):
+		return "paused"
+	case strings.HasPrefix(s, "up "):
+		return "running"
+	case strings.HasPrefix(s, "exited"):
+		return "exited"
+	case strings.HasPrefix(s, "created"):
+		return "created"
+	case strings.HasPrefix(s, "dead"):
+		return "dead"
+	}
+	return c.State
+}
+
+// parseContainer reads one line of docker ps: the container it lists, and
+// whether it is one at all.
+func parseContainer(line []byte) (Container, bool) {
+	var c Container
+	if json.Unmarshal(line, &c) != nil || c.ID == "" {
+		return Container{}, false
+	}
+	c.State = c.stateOf()
+	return c, true
 }
 
 // Image is a Docker image as docker images lists it.
@@ -133,8 +178,7 @@ func ParseDockerList(out []byte) (DockerInfo, error) {
 			part, seen = line, true
 		case line == "" || !strings.HasPrefix(line, "{"):
 		case part == "@C":
-			var c Container
-			if json.Unmarshal([]byte(line), &c) == nil && c.ID != "" {
+			if c, ok := parseContainer([]byte(line)); ok {
 				d.Containers = append(d.Containers, c)
 			}
 		case part == "@I":
@@ -711,8 +755,7 @@ func ParseDockerImage(out []byte) (ImageDetail, error) {
 		}
 	}
 	for line := range strings.Lines(parts["@C"]) {
-		var c Container
-		if json.Unmarshal([]byte(line), &c) == nil && c.ID != "" {
+		if c, ok := parseContainer([]byte(line)); ok {
 			d.Containers = append(d.Containers, c)
 		}
 	}
