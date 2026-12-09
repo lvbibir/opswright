@@ -1,12 +1,49 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/lvbibir/opswright/internal/assets"
+	"github.com/lvbibir/opswright/internal/keychain"
 	"github.com/lvbibir/opswright/locales"
 )
+
+// TestGatewayCredentialsForAgent: an agent's connection reads the gateway's
+// saved secret and logs in as the gateway's own account, never as the user
+// its credential names; a credential that must be typed each run is refused.
+func TestGatewayCredentialsForAgent(t *testing.T) {
+	a, _ := newTestApp(t)
+	cr, err := a.store.SaveCredential(assets.Credential{Name: "jump", Kind: assets.CredPassword, User: "credential-user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.kc.Set(keychain.Cred(cr.ID, keychain.Password), []byte("jump-secret")); err != nil {
+		t.Fatal(err)
+	}
+	gw, err := a.store.SaveGateway(assets.Gateway{Name: "bastion", Address: "b.example", User: "jump", CredentialID: cr.ID, DirectTCPIP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := a.gatewayCredentials(nil, gw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Password != "jump-secret" || got.User != "" {
+		t.Fatalf("credentials %+v", got)
+	}
+	// A credential asked for each run has nothing saved to read: an agent
+	// is refused rather than asked.
+	ask, err := a.store.SaveCredential(assets.Credential{Name: "ask", Kind: assets.CredPassword, AskPassphrase: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw.CredentialID = ask.ID
+	if _, err := a.gatewayCredentials(nil, gw); !errors.Is(err, errMCPNeedsInput) {
+		t.Fatalf("a credential to type each run: %v", err)
+	}
+}
 
 // TestHostGatewaySaved: the editor keeps the gateway a host is reached
 // through, and clearing it connects directly.

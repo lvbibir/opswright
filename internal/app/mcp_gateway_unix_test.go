@@ -41,6 +41,72 @@ func routedGateway(t *testing.T, a *App, srv *sshtest.Server, login string) asse
 	return h
 }
 
+// forwardedGateway sets up a forwarding gateway (DirectTCPIP true) on
+// bastion and the host reached through it on target, each with its own
+// saved credential. The gateway's credential names a user of its own, so
+// that the hop logs in as the gateway's account and not as that one.
+func forwardedGateway(t *testing.T, a *App, bastion, target *sshtest.Server) assets.Host {
+	t.Helper()
+	a.known.Add(bastion.Addr, bastion.HostKey.PublicKey())
+	a.known.Add(target.Addr, target.HostKey.PublicKey())
+	// The names carry the servers' addresses, so a test that sets up more
+	// than one bastion does not collide with itself.
+	jump, err := a.store.SaveCredential(assets.Credential{Name: "jump " + bastion.Addr, Kind: assets.CredPassword, User: "credential-user"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.kc.Set(keychain.Cred(jump.ID, keychain.Password), []byte("jump-secret")); err != nil {
+		t.Fatal(err)
+	}
+	own, err := a.store.SaveCredential(assets.Credential{Name: "target " + target.Addr, Kind: assets.CredPassword, User: "demo"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.kc.Set(keychain.Cred(own.ID, keychain.Password), []byte("secret")); err != nil {
+		t.Fatal(err)
+	}
+	bastionHost, bastionPort := splitAddr(t, bastion.Addr)
+	gw, err := a.store.SaveGateway(assets.Gateway{Name: "bastion " + bastion.Addr, Address: bastionHost, Port: bastionPort,
+		User: "jump", CredentialID: jump.ID, DirectTCPIP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	targetHost, targetPort := splitAddr(t, target.Addr)
+	h, err := a.store.Add(assets.Host{Name: "target", Address: targetHost, Port: targetPort, User: "demo",
+		Auth: assets.AuthCredential, CredentialID: own.ID, GatewayID: gw.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h
+}
+
+// TestMCPConnectForwardedGateway: an agent connects to a host reached
+// through a forwarding gateway with nothing in the pool. The gateway's hop
+// dials the bastion with the gateway's own saved credential and account,
+// and the host's hop the host with its own.
+func TestMCPConnectForwardedGateway(t *testing.T) {
+	bastion, err := sshtest.Start("127.0.0.1:0", "jump", "jump-secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(bastion.Close)
+	bastion.DirectTCPIP = true
+	target, err := sshtest.Start("127.0.0.1:0", "demo", "secret")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(target.Close)
+	a, _ := newTestApp(t)
+	h := forwardedGateway(t, a, bastion, target)
+	connectMCPTest(t, a, h)
+	// The host was reached through the bastion, not around it.
+	if n := bastion.Tunnels(); n == 0 {
+		t.Fatalf("the bastion opened %d direct-tcpip channels", n)
+	}
+	a.stopMCP()
+	a.waitMCP()
+}
+
 // TestMCPConnectRoutedGateway: a routed gateway logs the host's connection
 // in with the gateway's saved credential, read through gatewayCredentials
 // with no conn (an agent's). It must read the saved secret, not

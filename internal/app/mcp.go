@@ -552,16 +552,6 @@ func (a *App) mcpConnect(ctx context.Context, raw json.RawMessage) (string, erro
 		a.mcp.work.Done()
 	}()
 	cfg := a.hostConfig(h, nil, func(context.Context) (session.Credentials, error) { return a.mcpCredentials(h) })
-	for i := range cfg.Jumps {
-		id := cfg.Jumps[i].ID
-		cfg.Jumps[i].Credentials = func(context.Context) (session.Credentials, error) {
-			j, ok := a.store.Get(id)
-			if !ok {
-				return session.Credentials{}, errMCPNeedsInput
-			}
-			return a.mcpCredentials(j)
-		}
-	}
 	client, release, err := a.pool.Acquire(ctx, a.poolKey(h), cfg)
 	if err != nil {
 		return "", mcpDialErr(err)
