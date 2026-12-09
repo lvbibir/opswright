@@ -149,7 +149,10 @@ func (a *App) ctrResources(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 			panelNote(c, tok, m.DockerNotRunning())
 			return
 		}
-		ui.Row(c).Gap(theme.Space(6)).FillWidth().Children(func() {
+		// ui.Row centers its children across by default: the memory meter
+		// has a line under it, so the shorter CPU column would start
+		// lower. The gap is the facts grid's, so both columns line up.
+		ui.Row(c).Gap(theme.Space(3)).FillWidth().AlignItems(ui.Start).Children(func() {
 			ui.Column(c).Grow(1).Basis(0).MinWidth(0).Children(func() {
 				cpu := session.Percent(st.CPU)
 				usageRow(c, tok, fam, "CPU", cpu, cpu >= 0, "")
