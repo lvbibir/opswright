@@ -181,7 +181,6 @@ func main() {
 		// Startup failures are presented with safe, localized diagnostics in the UI.
 		var d *desktop
 		p := platform()
-		p.SetTrayIcon = func(style string) error { return d.setTrayIcon(style) }
 		p.SetRememberLayout = changeRememberLayout
 		p.Relaunch = func() { mygo.App.Relaunch() }
 		// The main window, in front: the app lock's "show main", and a later

@@ -51,8 +51,6 @@ type Platform struct {
 	// even with every window hidden; it must never run the callback inline.
 	// When nil, queued callbacks run before the next View frame (ui.Tester).
 	Post func(func())
-	// SetTrayIcon changes the system tray icon immediately; an error leaves it unchanged.
-	SetTrayIcon func(style string) error
 	// SetRememberLayout changes native geometry persistence; errors leave it unchanged.
 	// A successful change returns an undo that restores its exact previous state.
 	SetRememberLayout func(bool) (undo func() error, err error)
@@ -827,17 +825,8 @@ func (a *App) ApplySettings(s settings.Settings) error {
 	}
 	s.Normalize()
 	old := a.settings
-	iconChanged := s.TrayIcon != old.TrayIcon && a.p.SetTrayIcon != nil
-	if iconChanged {
-		if err := a.p.SetTrayIcon(s.TrayIcon); err != nil {
-			return err
-		}
-	}
 	if a.p.DataDir != "" {
 		if err := a.saveSettingsLayout(s, old); err != nil {
-			if iconChanged {
-				err = errors.Join(err, a.p.SetTrayIcon(old.TrayIcon))
-			}
 			return err
 		}
 	}

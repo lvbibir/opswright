@@ -44,46 +44,6 @@ func (msgs Messages) AppName() string {
 	return Catalog.Format(msgs.locale, "appName", nil)
 }
 
-// TrayIconStyle says "Tray icon"
-// in the language the app shows.
-func TrayIconStyle() string { return In(i18n.Locale()).TrayIconStyle() }
-
-// TrayIconStyle says "Tray icon"
-// in the language of msgs.
-func (msgs Messages) TrayIconStyle() string {
-	return Catalog.Format(msgs.locale, "trayIconStyle", nil)
-}
-
-// TrayIconMono says "Monochrome logo"
-// in the language the app shows.
-func TrayIconMono() string { return In(i18n.Locale()).TrayIconMono() }
-
-// TrayIconMono says "Monochrome logo"
-// in the language of msgs.
-func (msgs Messages) TrayIconMono() string {
-	return Catalog.Format(msgs.locale, "trayIconMono", nil)
-}
-
-// TrayIconColor says "Colorful logo"
-// in the language the app shows.
-func TrayIconColor() string { return In(i18n.Locale()).TrayIconColor() }
-
-// TrayIconColor says "Colorful logo"
-// in the language of msgs.
-func (msgs Messages) TrayIconColor() string {
-	return Catalog.Format(msgs.locale, "trayIconColor", nil)
-}
-
-// TrayIconStyleNote says "Choose a monochrome or colorful version of the Opswright logo."
-// in the language the app shows.
-func TrayIconStyleNote() string { return In(i18n.Locale()).TrayIconStyleNote() }
-
-// TrayIconStyleNote says "Choose a monochrome or colorful version of the Opswright logo."
-// in the language of msgs.
-func (msgs Messages) TrayIconStyleNote() string {
-	return Catalog.Format(msgs.locale, "trayIconStyleNote", nil)
-}
-
 // TrayClick says "When clicking the tray icon"
 // in the language the app shows.
 func TrayClick() string { return In(i18n.Locale()).TrayClick() }
@@ -132,16 +92,6 @@ func TrayResizeHeight() string { return In(i18n.Locale()).TrayResizeHeight() }
 // in the language of msgs.
 func (msgs Messages) TrayResizeHeight() string {
 	return Catalog.Format(msgs.locale, "trayResizeHeight", nil)
-}
-
-// TrayIconFailed says "Could not update the system tray icon."
-// in the language the app shows.
-func TrayIconFailed() string { return In(i18n.Locale()).TrayIconFailed() }
-
-// TrayIconFailed says "Could not update the system tray icon."
-// in the language of msgs.
-func (msgs Messages) TrayIconFailed() string {
-	return Catalog.Format(msgs.locale, "trayIconFailed", nil)
 }
 
 // RememberLayout says "Remember layout"

@@ -96,7 +96,6 @@ func runNativeDesktop(mode, dir string) {
 		a, err := app.New(app.Platform{
 			DataDir: dir, SecretLockPath: filepath.Join(dir, "secrets.lock"), SecretScope: "native-test",
 			HomeDir: dir, CacheDir: dir, Secrets: secrets, Post: postUI,
-			SetTrayIcon: func(style string) error { return d.setTrayIcon(style) },
 		})
 		nativeCheck(err == nil, fmt.Sprintf("create native app: %v", err))
 		draft := "retained native draft"
@@ -169,14 +168,6 @@ func driveNativeDesktop(mode string, d *desktop, draft *string, base, token stri
 	}
 	mygo.RunOnMain(func() {
 		nativeCheck(!d.window.IsVisible(), "silent unlock unexpectedly restored the window")
-		for _, style := range []string{settings.TrayIconMono, settings.TrayIconColor} {
-			s := d.app.Settings()
-			s.TrayIcon = style
-			nativeCheck(d.app.ApplySettings(s) == nil, "change native tray icon style live")
-			nativeCheck(d.app.Settings().TrayIcon == style, "tray icon choice not applied")
-		}
-		d.refreshTrayIcon()
-		nativeCheck(d.trayErr == nil, "style or appearance update broke tray")
 	})
 	nativeCheck(nativeMCP(base, token) == nil, "MCP tool unavailable while main window hidden")
 	if mode == "panel" {

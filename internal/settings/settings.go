@@ -41,8 +41,6 @@ type Settings struct {
 	// others show, so an item added later shows until it is hidden. An
 	// ID this version does not know is kept and ignored.
 	RailHidden []string `json:"railHidden,omitempty"`
-	// TrayIcon selects the monochrome or colorful application logo.
-	TrayIcon string `json:"trayIcon"`
 	// TrayClick selects the popup or the main window on a tray click.
 	TrayClick string `json:"trayClick"`
 	// TrayHeight remembers the popup height chosen by dragging.
@@ -678,10 +676,8 @@ var Languages = []string{"en", "zh-Hans"}
 
 // Main-window close behaviors.
 const (
-	CloseToTray   = "tray"
-	CloseQuit     = "quit"
-	TrayIconMono  = "mono"
-	TrayIconColor = "color"
+	CloseToTray = "tray"
+	CloseQuit   = "quit"
 )
 
 // Tray click actions and persisted popup height limits.
@@ -732,7 +728,7 @@ const (
 
 // Default returns the defaults.
 func Default() Settings {
-	return Settings{Background: DefaultBackground(), Theme: theme.Dark, CloseBehavior: CloseToTray, CloseTabsBeforeQuit: true, TrayIcon: TrayIconColor, TrayClick: TrayClickPanel, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
+	return Settings{Background: DefaultBackground(), Theme: theme.Dark, CloseBehavior: CloseToTray, CloseTabsBeforeQuit: true, TrayClick: TrayClickPanel, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
 		AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPHost: MCPHostDefault, MCPPort: MCPPortDefault, LocalKeys: true, LocalBackup: localBackupDefault(), Highlight: Highlight{On: true}}
 }
 
@@ -755,9 +751,6 @@ func ResolveOSC52Write(global, host string) string {
 func (s *Settings) Normalize() {
 	s.Background.normalize()
 	d := Default()
-	if s.TrayIcon != TrayIconMono && s.TrayIcon != TrayIconColor {
-		s.TrayIcon = d.TrayIcon
-	}
 	if s.TrayClick != TrayClickPanel && s.TrayClick != TrayClickWindow {
 		s.TrayClick = d.TrayClick
 	}

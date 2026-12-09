@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"log"
 
 	"github.com/egoist/mygo"
@@ -55,35 +54,13 @@ func newDesktop(a *app.App, w *mygo.Window) *desktop {
 		d.tray.PopUpMenu()
 	})
 	mygo.App.OnQuit(d.tray.Destroy)
-	d.tray.OnAppearanceChange(d.refreshTrayIcon)
-	d.refreshTrayIcon()
 	return d
 }
 
 func (d *desktop) createTray() {
-	png, template := icon.TrayPNG(d.app.Settings().TrayIcon, false)
 	d.tray, d.trayErr = mygo.NewTray(mygo.TrayOptions{
-		ID: "opswright.main", Icon: png, IconIsTemplate: template, ToolTip: "Opswright",
+		ID: "opswright.main", Icon: icon.TrayPNG(), ToolTip: "Opswright",
 	})
-}
-
-func (d *desktop) setTrayIcon(style string) error {
-	err := d.trayErr
-	if err == nil {
-		png, template := icon.TrayPNG(style, d.tray.Dark())
-		err = d.tray.SetIcon(png, template)
-	}
-	if err != nil {
-		log.Printf("update tray icon: %v", err)
-		return errors.New(locales.TrayIconFailed())
-	}
-	return nil
-}
-
-func (d *desktop) refreshTrayIcon() {
-	if err := d.setTrayIcon(d.app.Settings().TrayIcon); err != nil {
-		d.reportError(err.Error())
-	}
 }
 
 func (d *desktop) menu() *mygo.Menu {

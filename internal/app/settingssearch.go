@@ -53,7 +53,6 @@ var settingEntries = []settingEntry{
 	{prefGeneral, locales.Messages.WindowTraySection, nil},
 	{prefGeneral, locales.Messages.CloseBehavior, locales.Messages.CloseBehaviorNote},
 	{prefGeneral, locales.Messages.CloseTabsBeforeQuit, locales.Messages.CloseTabsBeforeQuitNote},
-	{prefGeneral, locales.Messages.TrayIconStyle, locales.Messages.TrayIconStyleNote},
 	{prefGeneral, locales.Messages.TrayClick, locales.Messages.TrayClickNote},
 	{prefGeneral, locales.Messages.Updates, nil},
 	{prefGeneral, locales.Messages.CheckAutomatically, nil},

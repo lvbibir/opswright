@@ -406,19 +406,6 @@ func (a *App) prefGeneral(c *ui.Context, m locales.Messages, tok theme.Tokens, s
 				*changed = true
 			}
 		})
-		g.row(m.TrayIconStyle(), m.TrayIconStyleNote(), func() {
-			cur := m.TrayIconMono()
-			if s.TrayIcon == settings.TrayIconColor {
-				cur = m.TrayIconColor()
-			}
-			if formSelect(c.Key("trayicon"), &cur, []string{m.TrayIconMono(), m.TrayIconColor()}).Label(m.TrayIconStyle()).Width(180).Changed() {
-				s.TrayIcon = settings.TrayIconMono
-				if cur == m.TrayIconColor() {
-					s.TrayIcon = settings.TrayIconColor
-				}
-				*changed = true
-			}
-		})
 		a.trayPreferences(c, m, g, s, changed)
 	})
 	a.updatesSection(c, m, tok, s, changed)
