@@ -68,9 +68,10 @@ func (d *composeExec) composed(verb, name, file string) bool {
 
 // TestDockerCompose: the Compose view, beside the containers and the
 // images, lists the projects of the host with the containers of their
-// own, folded away until they are opened; a right click on a project
-// offers its configuration, which is read from the server, and what can
-// be done to the whole project, taking it down being asked about first.
+// own, folded away until they are opened; a click on one of them opens
+// its details; a right click on a project offers its configuration,
+// which is read from the server, and what can be done to the whole
+// project, taking it down being asked about first.
 func TestDockerCompose(t *testing.T) {
 	ex := &composeExec{}
 	srv := startMetricSrv(t, ex.run)
@@ -129,6 +130,19 @@ func TestDockerCompose(t *testing.T) {
 			t.Errorf("missing %q: %q", s, tt.Texts())
 		}
 	}
+
+	// A click on a container of a project opens its details, as a row of
+	// the containers list does, and the project stays open.
+	mustClick(t, tt, "shop-web-1")
+	tt.Frame()
+	if d := a.docker; !d.detailOpen || d.detailRef != "c0ffee000001" {
+		t.Fatalf("the click opened %q (open %v), want the details of shop-web-1", d.detailRef, d.detailOpen)
+	}
+	if !a.docker.composeOpen["shop"] || !a.docker.composeOpen["blog"] {
+		t.Errorf("the click folded a project: %v", a.docker.composeOpen)
+	}
+	a.docker.detailOpen = false
+	tt.Frame()
 
 	if err := tt.RightClick("shop"); err != nil {
 		t.Fatal(err)

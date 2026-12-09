@@ -278,10 +278,10 @@ func composePill(c *ui.Context, tint ui.Color, text string) {
 
 // composeProject is the project p: its name, how many of its containers
 // run, what they use and the compose files it was started with, with
-// its containers under it once it is opened. A right click on it opens
-// the menu of what can be done to the whole project; one on one of its
-// containers opens that container's own menu, the innermost one taking
-// the click.
+// its containers under it once it is opened. A click on it folds it away
+// or opens it. A right click on it opens the menu of what can be done to
+// the whole project; one on one of its containers opens that container's
+// own menu, the innermost one taking the click.
 func (a *App) composeProject(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, p session.ComposeProject) {
 	d := a.docker
 	open := d.composeOpen[p.Name]
@@ -348,10 +348,11 @@ func composeProjectStatus(c *ui.Context, m locales.Messages, tok theme.Tokens, p
 
 // composeContainer is a container of the project above it: its service
 // and name, how it runs, what it uses while it runs and the ports it
-// publishes, as the containers list shows them. It is keyed by its own
-// ID: the rows of every project share one parent, so an index would
-// give the n-th row of each project the same element, and one hover them
-// all.
+// publishes, as the containers list shows them. A click on it opens its
+// details, as a row of the containers list does, and a right click its
+// menu. It is keyed by its own ID: the rows of every project share one
+// parent, so an index would give the n-th row of each project the same
+// element, and one hover them all.
 func (a *App) composeContainer(c *ui.Context, m locales.Messages, tok theme.Tokens, r session.Runner, ct session.Container) {
 	d := a.docker
 	row := ui.Row(c.Key("ctr:"+ct.ID)).Gap(theme.Space(3)).FillWidth().AlignItems(ui.Center).Padding(6, 8).Radius(theme.RadiusSmall).Children(func() {
@@ -378,6 +379,10 @@ func (a *App) composeContainer(c *ui.Context, m locales.Messages, tok theme.Toke
 	})
 	if row.Hovered() {
 		row.Background(tok.Hover)
+	}
+	if row.Clicked() {
+		d.imgOpen = false
+		a.openContainer(ct)
 	}
 	a.contextMenu(row, func() []menuEntry { return a.containerEntries(m, r, ct.ID) })
 }
