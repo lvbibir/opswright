@@ -593,27 +593,49 @@ func (r ctrRow) cells() [6]string {
 // widths the user gives them.
 var ctrColIDs = [6]string{"name", "image", "status", "cpu", "mem", "ports"}
 
+// ctrMaxChars is how many English characters the name and the image of a
+// container show at most: a longer one ends with an ellipsis, and its
+// whole text is in the tooltip of its cell.
+const ctrMaxChars = 28
+
+// ctrMaxText is the width of ctrMaxChars English characters at the size of
+// the cells: the average width of the lowercase letters times their count.
+func ctrMaxText(c *ui.Context) float32 {
+	w, _ := c.MeasureText(0, ui.Span{Text: "abcdefghijklmnopqrstuvwxyz", Size: theme.Footnote})
+	return w / 26 * ctrMaxChars
+}
+
 // ctrColumns are the container table's columns, each as wide as its title
-// and its longest cell: nothing is cut short, and a table wider than the
-// window scrolls sideways. The ports column takes the room left over, so
-// the table is never narrower than the window. The user can still drag an
-// edge, or double click it to fit a column to its cells.
+// and its longest cell, the name and the image at most ctrMaxChars English
+// characters wide. A table wider than the window scrolls sideways. The
+// ports column takes the room left over, so the table is never narrower
+// than the window. The user can still drag an edge, or double click it to
+// fit a column to its cells: the most the name and the image show caps
+// only the width this computes, never the one the user gives them, so
+// TableColumn.MaxWidth stays unset.
 func ctrColumns(c *ui.Context, m locales.Messages, rows []ctrRow, sorted string) []ui.TableColumn {
 	th := c.Theme()
 	titles := [6]string{m.ColName(), m.DockerColImage(), m.DockerColStatus(), m.BarCPU(), m.ColMemory(), m.DockerPorts()}
+	heads := make([]float32, len(titles))
 	widths := make([]float32, len(titles))
 	for i, t := range titles {
 		w, _ := c.MeasureText(0, ui.Span{Text: t, Weight: 600})
 		if ctrColIDs[i] == sorted {
 			w += th.Space(1) + th.Space(2.5) // its sort arrow
 		}
-		widths[i] = w
+		heads[i], widths[i] = w, w
 	}
 	for _, row := range rows {
 		for i, t := range row.cells() {
 			w, _ := c.MeasureText(0, ui.Span{Text: t, Size: theme.Footnote})
 			widths[i] = max(widths[i], w)
 		}
+	}
+	// The name and the image show ctrMaxChars characters at most, their
+	// titles still whole.
+	most := ctrMaxText(c)
+	for _, i := range []int{0, 1} {
+		widths[i] = min(widths[i], max(heads[i], most))
 	}
 	widths[0] += 7 + 6 // the state dot and the gap before the name
 	// The ports are capsules: the two shown and the one counting the rest
@@ -705,9 +727,9 @@ func (a *App) containersView(c *ui.Context, m locales.Messages, tok theme.Tokens
 			switch col {
 			case 0:
 				dot(c, stateTint(tok, ct.State))
-				ui.Text(c, ct.Name).FontSize(theme.Footnote).SingleLine()
+				ui.Text(c, ct.Name).FontSize(theme.Footnote).SingleLine().Tooltip(ct.Name)
 			case 1:
-				ui.Text(c, ct.Image).FontSize(theme.Footnote).TextColor(muted).SingleLine()
+				ui.Text(c, ct.Image).FontSize(theme.Footnote).TextColor(muted).SingleLine().Tooltip(ct.Image)
 			case 2:
 				ui.Text(c, ct.Status).FontSize(theme.Footnote).TextColor(muted).SingleLine()
 			case 3:
