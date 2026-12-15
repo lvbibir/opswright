@@ -28,6 +28,9 @@ link() {
 # One assignment per link: in "$(a) · $(b)" only b's status reaches set -e
 win_x64_setup="$(link Installer 'opswright-setup-*-amd64.exe')"
 win_x64_portable="$(link 'Portable ZIP' 'opswright-*-windows-amd64-portable.zip')"
+linux_x64_deb="$(link .deb 'opswright_*_amd64.deb')"
+linux_x64_tar="$(link .tar.gz 'opswright-*-linux-amd64.tar.gz')"
+install_sh="$(link install.sh 'install.sh')"
 checksums="$(link SHA256SUMS 'SHA256SUMS')"
 
 cat <<EOF
@@ -45,6 +48,14 @@ cat <<EOF
 The installer installs for the current user into \`%LOCALAPPDATA%\\Programs\` and supports in-app updates; no administrator rights needed.
 
 For the portable version, extract the ZIP into a writable folder and run \`Opswright.exe\`; no installation needed. App data is stored in \`%APPDATA%\\Opswright\`, and saved credentials remain tied to the Windows user account.
+
+### Linux
+
+| Architecture | Download |
+| --- | --- |
+| x64 (amd64) | $linux_x64_deb · $linux_x64_tar |
+
+Install the .deb with your package manager, or put $install_sh next to the .tar.gz and run \`sh install.sh\` to install it for your user into \`~/.local\`, without root.
 
 Verify downloads with $checksums.
 EOF

@@ -1,6 +1,6 @@
 # 正式发布签名配置
 
-本仓库只交付 Windows 客户端，不签名、不公证 macOS 产物。在 GitHub 仓库
+本仓库交付 Windows 与 Linux 客户端，不签名、不公证 macOS 产物。在 GitHub 仓库
 Settings → Secrets and variables → Actions → Repository secrets 中按需配置：
 
 | Secret | 内容 |
@@ -16,13 +16,20 @@ Settings → Secrets and variables → Actions → Repository secrets 中按需�
    同时按 `cliff.toml` 用 git-cliff 生成上一个正式标签以来的发布说明，并等待同一
    标签上的 `ci.yml` 通过；`bump.sh` 的版本号提交之前的提交已在 main 上通过完整
    CI 时（仍在运行则等它结束），标签上的 `ci.yml` 直接复用该结果，不再重复测试和构建
-2. `go tool mygo build` 构建并（配置了私钥时）签署 Windows（amd64）产物
+2. `go tool mygo build` 构建 Windows（amd64）与 Linux（amd64）产物，并（配置了私钥时）签署两者的更新归档与更新清单
 3. 构建时把发布说明写入更新清单，供应用内更新窗口显示；验证更新清单有签名且带说明
 4. 所有平台构建成功且 CI 通过后，汇总全部安装包、更新归档、delta 与更新清单，
    核对更新清单点名的更新归档与 delta 都在资产中，生成 `SHA256SUMS`，在发布说明后追加
    下载链接，先建草稿上传全部资产，再自动发布为 latest
 
-Windows amd64 在 `windows-latest` 运行器上原生构建。
+Windows amd64 在 `windows-latest` 运行器上原生构建，Linux amd64 在 `ubuntu-latest` 运行器上原生构建。
+
+Linux 的普通 CI、beta 与正式 Release 都提供 `opswright-<版本>-linux-amd64.tar.gz`
+（应用内更新用的就是这份归档）、`install.sh` 与一个 deb；正式 Release 的 deb 是
+`opswright_<版本>_amd64.deb`，beta 的版本段为 `<版本>~beta.<时间戳>`。
+`mygo.json` 的 `linux.formats` 只留 deb，所以不再出 rpm 与 PKGBUILD。正式 Release 将它们纳入
+`SHA256SUMS` 并提供下载链接：deb 用包管理器安装，或把 `install.sh` 放在 tar.gz 旁边执行
+`sh install.sh`，它把应用装进当前用户的 `~/.local`，不需要 root。
 
 Windows 的普通 CI、beta 与正式 Release 都额外提供
 `opswright-<版本>-windows-amd64-portable.zip`；ZIP 直接归档 MyGo 构建的程序及

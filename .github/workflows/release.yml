@@ -91,7 +91,7 @@ jobs:
           mkdir -p release-notes
           printf '%s\n' "$RELEASE_NOTES" > release-notes/release-notes.md
           if ! grep -q '[^[:space:]]' release-notes/release-notes.md; then
-            printf 'Builds for Windows.\n' > release-notes/release-notes.md
+            printf 'Builds for Windows and Linux.\n' > release-notes/release-notes.md
           fi
           { printf '## %s\n\n' "$VERSION"; cat release-notes/release-notes.md; } > release-notes/CHANGELOG.md
           cat release-notes/release-notes.md
@@ -147,6 +147,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: ubuntu-latest, goos: linux, goarch: amd64 }
           - { os: windows-latest, goos: windows, goarch: amd64 }
     defaults:
       run:
@@ -188,7 +189,11 @@ jobs:
           shopt -s nullglob
           dir="build/${{ matrix.goos }}-${{ matrix.goarch }}"
           mkdir -p dist
-          files=("$dir"/*-setup-*.exe "$dir"/*-portable.zip "$dir"/*.tar.gz "$dir"/*.delta "$dir"/update-*.json)
+          files=("$dir"/*-setup-*.exe "$dir"/*-portable.zip "$dir"/*.deb "$dir"/*.tar.gz "$dir"/*.delta "$dir"/update-*.json)
+          # install.sh is the same script for every target that writes one (it picks the
+          # archive by uname -m; macOS makes one too): the release takes linux/amd64's, so
+          # merged assets never clash
+          if [ "${{ matrix.goos }}/${{ matrix.goarch }}" = linux/amd64 ]; then files+=("$dir"/install.sh); fi
           [ "${#files[@]}" -gt 0 ] || { echo "::error::No release assets found"; exit 1; }
           cp "${files[@]}" dist/
           ls -la dist

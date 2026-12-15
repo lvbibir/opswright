@@ -49,8 +49,9 @@ go test -race -count=1 ./internal/app -run '^TestAddHostFlow$'
 # 3. 本机 Linux 版
 go tool mygo build -platform linux/amd64 -o dist
 # 产物: dist/linux-amd64/opswright (可执行文件), 同一目录还有
-#   opswright-<版本>-linux-amd64.tar.gz + install.sh, 以及 deb / rpm / PKGBUILD
-#   (linux.formats 未配置 → 三种都出); install.sh 把归档装进 ~/.local/opswright.app
+#   opswright-<版本>-linux-amd64.tar.gz + install.sh, 以及 deb
+#   (mygo.json 的 linux.formats 只留 deb, 不出 rpm / PKGBUILD);
+#   install.sh 把归档装进 ~/.local/opswright.app
 #   未配 linux.command → 不建 ~/.local/bin 命令链接, 从应用菜单启动
 
 # Windows 版同样在本机交叉编译
@@ -141,10 +142,10 @@ curl -sS -X POST $API/disconnect  -H "Authorization: Bearer $B" -H "Content-Type
 
 **安装器与更新.**
 
-- Linux 产物由 `mygo build` 直接写出, 不需要额外工具; `install.sh` 装进 `~/.local/opswright.app`. 首次运行 `install.sh` 时若缺 WebKitGTK 会提示安装 (本应用不加载网页, 想让提示消失可在 `mygo.json` 配 `linux.webview: false`, 现在没配).
+- Linux 产物由 `mygo build` 直接写出, 不需要额外工具; `install.sh` 装进 `~/.local/opswright.app`. `mygo.json` 已配 `linux.webview: false`: 应用不加载网页, 所以 deb 只依赖 GTK, `install.sh` 也不再提示安装 WebKitGTK.
 - Windows 的 `-setup-*.exe` 安装器用 NSIS (`makensis`) 制作: Arch 系没有现成包, 走 AUR `nsis` (`yay -S nsis`, 不要加 sudo). 本机没装时构建只出 exe 并提示跳过安装器 (或显式 `-skip-installer`).
-- 本仓库使用自有的更新签名密钥对 (Ed25519). 公钥写在 `mygo.json` 的 `updates.publicKey`; 私钥保存在仓库外 (换机器后已移到别处, 不在仓库内), 正式发布时由 CI 以 `MYGO_UPDATER_PRIVATE_KEY` secret 传入. 应用内自动更新只信任该私钥签名的清单, 丢失私钥会让已安装应用无法更新. 轮换或换机器: `go tool mygo keygen -o <目录>` 生成新密钥对, 把公钥写进 `mygo.json`, 私钥更新为仓库 secret. `MYGO_UPDATER_PRIVATE_KEY` 对本地构建是可选的: 不设它时 `mygo build` 只出 exe / 包, 设了它才会额外产出签名更新包、增量包和 `update-<platform>.json` (日常构建与实测都不需要).
+- 本仓库使用自有的更新签名密钥对 (Ed25519). 公钥写在 `mygo.json` 的 `updates.publicKey`; 私钥保存在仓库外 (换机器后已移到别处, 不在仓库内), 正式发布时由 CI 以 `MYGO_UPDATER_PRIVATE_KEY` secret 传入. 应用内自动更新只信任该私钥签名的清单, 丢失私钥会让已安装应用无法更新. 轮换或换机器: `go tool mygo keygen -o <目录>` 生成新密钥对, 把公钥写进 `mygo.json`, 私钥更新为仓库 secret. `MYGO_UPDATER_PRIVATE_KEY` 对本地构建是可选的: 不设它时 `mygo build` 只出 exe / 包 (Linux 的 tar.gz 归档无论如何都会写出, 只是未签名, 没有清单与 delta), 设了它才会额外产出签名更新包、增量包和 `update-<platform>.json` (日常构建与实测都不需要).
 
-**CI.** 规则与"保持绿色"的要求见 AGENTS.md 的"CI 与发布". 本机相关: 本仓库和上游都是公开仓库, Actions 分钟数免费, 纯文档改动会跳过 CI; 正式发布走 `release.yml`, 需要仓库 secret `MYGO_UPDATER_PRIVATE_KEY` (见 [.github/RELEASING.md](../.github/RELEASING.md)). 现状: `ci.yml` 的构建矩阵与 `release.yml` 都只构建 `windows/amd64`, Linux 产物还没进 CI / 发布.
+**CI.** 规则与"保持绿色"的要求见 AGENTS.md 的"CI 与发布". 本机相关: 本仓库和上游都是公开仓库, Actions 分钟数免费, 纯文档改动会跳过 CI; 正式发布走 `release.yml`, 需要仓库 secret `MYGO_UPDATER_PRIVATE_KEY` (见 [.github/RELEASING.md](../.github/RELEASING.md)). 现状: `ci.yml` 的构建矩阵与 `release.yml` 都构建 `windows/amd64` 与 `linux/amd64`, Linux 产物 (deb、tar.gz、install.sh) 随 CI 产物、beta 与正式 Release 一起交付.
 
 **安全与文案.** 不提交任何密钥、用户可见文案中英双语齐全并重新生成 catalog: 规则见 AGENTS.md 的"硬性约束". 构建产物 (`/build/`, `/dist/`, `.mygo/` 等) 已在 .gitignore, 输出到仓库外或用 `-o` 指定即可, 不会弄脏工作区.

@@ -8,5 +8,9 @@
   "updates": {
     "publicKey": "UEk5QLcFRPqpcK8NaMcJoQohylkn4qVYMG4KSLDtJrA=",
     "github": "lvbibir/opswright"
+  },
+  "linux": {
+    "formats": ["deb"],
+    "webview": false
   }
 }

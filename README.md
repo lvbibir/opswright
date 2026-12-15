@@ -6,7 +6,7 @@
 
 <h1 align="center">Opswright</h1>
 
-Opswright is a native desktop SSH / SFTP client for Windows, bringing terminals, file management and AI assistance into one app.
+Opswright is a native desktop SSH / SFTP client for Windows and Linux, bringing terminals, file management and AI assistance into one app.
 
 ## Credits
 
@@ -98,7 +98,7 @@ Opswright is a modified version of [SSHYard](https://github.com/Licoy/sshyard), 
 
 Run Opswright as your normal desktop user, without root or `sudo`. Saving and unlocking credentials needs no setup of its own: a single **master password** seals a random master key in `master.enc`, and that key encrypts everything Opswright saves in `secrets.enc`.
 
-The first time you use Opswright it asks you to set the master password. That computer then remembers the key in the Windows Credential Manager, through the operating system itself, so later launches open without asking. A lock you ask for by hand — the shortcut, the tray, the settings — needs the password again for the rest of that run; the next launch is remembered again. Idle time, screen lock and sleep only hide the windows and never ask.
+The first time you use Opswright it asks you to set the master password. That computer then remembers the key in the operating system's own credential store (the Windows Credential Manager, or the keyring on Linux), so later launches open without asking; on Linux without a keyring it asks at each launch. A lock you ask for by hand — the shortcut, the tray, the settings — needs the password again for the rest of that run; the next launch is remembered again. Idle time, screen lock and sleep only hide the windows and never ask.
 
 Copying your data folder to another computer, or to another OS user, carries `master.enc`, so that computer asks for the password once and then remembers it too. Opswright never stores the password: if you forget it, saved secrets can only be recovered from a backup, and the lock screen's reset deletes them. **Settings → About → Secret storage** changes the password, and forgets the key on this computer if you want to be asked again.
 
@@ -131,7 +131,7 @@ gofmt -l .
 GOFLAGS=-mod=mod go run github.com/egoist/mygo/cmd/mygo generate
 
 # package into dist/
-go tool mygo build -platform windows/amd64 -o dist
+go tool mygo build -platform windows/amd64,linux/amd64 -o dist
 ```
 
 To try it against devsshd, add a host `127.0.0.1`, port `2222`, user `demo`, password `demo`.

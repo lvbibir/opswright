@@ -77,6 +77,8 @@ class WindowsPortableTest(unittest.TestCase):
             dist = Path(work)
             for name in (
                 "opswright-setup-0.0.4-amd64.exe", "SHA256SUMS",
+                "opswright_0.0.4_amd64.deb", "opswright-0.0.4-linux-amd64.tar.gz",
+                "install.sh",
             ):
                 (dist / name).touch()
             command = [bash, (HERE / "release-download-notes.sh").as_posix(),
@@ -89,6 +91,10 @@ class WindowsPortableTest(unittest.TestCase):
             result = subprocess.run(command, capture_output=True, encoding="utf-8", check=True)
             self.assertIn(
                 f"[Portable ZIP](https://github.com/lvbibir/opswright/releases/download/v0.0.4/{name})",
+                result.stdout,
+            )
+            self.assertIn(
+                "[.deb](https://github.com/lvbibir/opswright/releases/download/v0.0.4/opswright_0.0.4_amd64.deb)",
                 result.stdout,
             )
             (dist / "opswright-0.0.5-windows-amd64-portable.zip").touch()

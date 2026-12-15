@@ -112,6 +112,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { os: ubuntu-latest, goos: linux, goarch: amd64 }
           - { os: windows-latest, goos: windows, goarch: amd64 }
     defaults:
       run:
@@ -186,6 +187,9 @@ jobs:
           retention-days: ${{ github.event_name == 'push' && github.ref_type == 'branch' && 7 || 0 }}
           if-no-files-found: error
           path: |
+            build/*/*.tar.gz
+            build/*/*.deb
             build/*/*-setup-*.exe
             build/*/*-portable.zip
+            build/*/install.sh
             build/*/update-*.json
