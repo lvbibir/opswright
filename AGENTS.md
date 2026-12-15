@@ -79,17 +79,17 @@ Opswright 是 [SSHYard](https://github.com/Licoy/sshyard) (作者 [Licoy](https:
 GOFLAGS=-mod=mod go run github.com/egoist/mygo/cmd/mygo generate
 ```
 
-- 只用 MyGo 自己的 `go tool mygo build` 构建, 绝不用手工打包 (`MYGO_UPDATER_PRIVATE_KEY` 可选: 带上它才会额外产出签名更新包、增量包和 `update-<platform>.json`, 日常构建不设它也只出可执行文件):
+- 只用 MyGo 自己的 `go tool mygo build` 构建, 绝不用手工打包 (`MYGO_UPDATER_PRIVATE_KEY` 可选: 带上它才会额外产出签名更新包、增量包和 `update-<platform>.json`, 日常构建不设它也只出可执行文件和安装包):
 
 ```sh
 MYGO_UPDATER_PRIVATE_KEY="$(cat path/to/mygo-update.key)" \
 go tool mygo build \
-  -platform windows/amd64 -o dist
+  -platform windows/amd64,linux/amd64 -o dist
 ```
 
 ## 本仓库的本地开发
 
-本仓库在 WSL2 上开发, 交付目标只有 Windows 客户端 (Linux 版只能作冒烟调试, 不代表 Windows 上的行为)。本机的环境、日常循环和注意事项都写在 [docs/development-wsl.md](docs/development-wsl.md) (中文) 里, 并随本机环境变化而更新: 这里只指向它, 不复述它的内容。在这台机器上构建、运行或打包任何东西之前先读它。
+本仓库在 Linux (CachyOS) 上原生开发, 交付 Windows 与 Linux 客户端。本机的环境、日常循环和注意事项都写在 [docs/development.md](docs/development.md) (中文) 里, 并随本机环境变化而更新: 这里只指向它, 不复述它的内容。在这台机器上构建、运行或打包任何东西之前先读它。
 
 ## 提交
 
