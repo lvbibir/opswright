@@ -239,6 +239,84 @@ func TestAltScreen(t *testing.T) {
 	cursorAt(t, term, 7, 0)
 }
 
+// TestAltScreenOwnSavedCursor: saving and restoring the cursor on the
+// alternate screen leaves the primary screen's cursor and saved cursor
+// alone, so leaving the alternate screen restores where the shell was,
+// not where the full-screen program last saved its own cursor.
+func TestAltScreenOwnSavedCursor(t *testing.T) {
+	term := New(10, 4)
+	term.WriteString("one\r\ntwo\r\nthree\r\n$ ")
+	cursorAt(t, term, 2, 3)
+	term.WriteString("\x1b[?1049h")
+	term.WriteString("\x1b[2;5H\x1b7\x1b[1;1H\x1b8")
+	cursorAt(t, term, 4, 1)
+	term.WriteString("\x1b[2;6H\x1b[s\x1b[1;1H\x1b[u")
+	cursorAt(t, term, 5, 1)
+	term.WriteString("\x1b[2;7H\x1b[?1048h\x1b[1;1H\x1b[?1048l")
+	cursorAt(t, term, 6, 1)
+	term.WriteString("\x1b[?1049l")
+	cursorAt(t, term, 2, 3)
+	if got := rows(term); got[0] != "one" || got[1] != "two" || got[2] != "three" || got[3] != "$" {
+		t.Errorf("primary %q", got)
+	}
+	// The primary's saved cursor is still the one ?1049h saved.
+	term.WriteString("\x1b[1;1H\x1b8")
+	cursorAt(t, term, 2, 3)
+}
+
+// TestResizeKeepsSavedCursor: resizing the primary screen does not move
+// the alternate screen's saved cursor.
+func TestResizeKeepsSavedCursor(t *testing.T) {
+	term := New(10, 4)
+	term.WriteString("\x1b[?1049h\x1b[4;1H\x1b7\x1b[?1049l")
+	term.Resize(10, 2)
+	term.Resize(10, 4)
+	term.WriteString("\x1b[?1049h\x1b8")
+	cursorAt(t, term, 0, 3)
+}
+
+// TestAltScreenSwitchKeepsPrimaryCursor: the primary cursor survives a
+// resize while the alternate screen is active, whether the screen was
+// switched with 47/1047 or 1049.
+func TestAltScreenSwitchKeepsPrimaryCursor(t *testing.T) {
+	for _, mode := range []string{"47", "1047"} {
+		t.Run(mode, func(t *testing.T) {
+			term := New(10, 4)
+			term.WriteString("a\r\nb\r\nc\r\n$ ")
+			term.WriteString("\x1b[?" + mode + "h")
+			term.Resize(10, 2)
+			term.WriteString("\x1b[?" + mode + "l")
+			if got := rows(term); got[0] != "c" || got[1] != "$" {
+				t.Errorf("primary %q", got)
+			}
+			cursorAt(t, term, 2, 1)
+		})
+	}
+}
+
+// TestAltScreenRestoresPendingWrap: leaving the alternate screen restores
+// the pending wrap at the primary's right margin.
+func TestAltScreenRestoresPendingWrap(t *testing.T) {
+	term := New(5, 2)
+	term.WriteString("abcde")
+	term.WriteString("\x1b[?1049h\x1b[?1049l")
+	term.WriteString("X")
+	if got := rows(term); got[0] != "abcde" || got[1] != "X" {
+		t.Errorf("%q", got)
+	}
+}
+
+// TestSoftResetKeepsPrimarySavedCursor: a soft reset on the alternate
+// screen clears its own saved cursor, not the primary's.
+func TestSoftResetKeepsPrimarySavedCursor(t *testing.T) {
+	term := New(10, 4)
+	term.WriteString("shell$")
+	term.WriteString("\x1b[?1049h\x1b[4;10H\x1b7\x1b[!p\x1b[?1049l")
+	cursorAt(t, term, 6, 0)
+	term.WriteString("\x1b8")
+	cursorAt(t, term, 6, 0)
+}
+
 func TestModesAndReplies(t *testing.T) {
 	term := New(10, 5)
 	var replies []string

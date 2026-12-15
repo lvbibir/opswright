@@ -295,10 +295,21 @@ func blankLine(l Line, cols int, pen Cell) Line {
 	return Line{Cells: l.Cells}
 }
 
-func (t *Terminal) saveCursor() { t.saved = t.cur }
+// savedCursor is the saved cursor slot of the active screen. Each screen
+// has its own live and saved cursor, so a full-screen program saving and
+// restoring its cursor (ESC 7/8, CSI s/u) does not overwrite the primary
+// screen's cursor saved by ?1049h.
+func (t *Terminal) savedCursor() *cursor {
+	if t.altActive {
+		return &t.alt.saved
+	}
+	return &t.primary.saved
+}
+
+func (t *Terminal) saveCursor() { *t.savedCursor() = *t.cur }
 
 func (t *Terminal) restoreCursor() {
-	t.cur = t.saved
+	*t.cur = *t.savedCursor()
 	t.cur.x = min(t.cur.x, t.cols-1)
 	t.cur.y = min(t.cur.y, t.rows-1)
 }
@@ -598,7 +609,7 @@ func (t *Terminal) softReset() {
 	t.top, t.bot = 0, t.rows-1
 	t.cur.pen = Cell{}
 	t.cur.origin = false
-	t.saved = cursor{}
+	*t.savedCursor() = cursor{}
 }
 
 func (t *Terminal) setPrivateModes(on bool) {
@@ -652,16 +663,19 @@ func (t *Terminal) switchScreen(alt, saveCursor bool) {
 		if saveCursor {
 			t.saveCursor()
 		}
+		t.alt.cur = *t.cur
+		t.alt.cur.wrapPending = false
 		t.altActive = true
 		t.alt.lines = t.blankLines(t.rows)
+		t.cur = &t.alt.cur
 	} else {
 		t.altActive = false
+		t.cur = &t.primary.cur
 		if saveCursor {
 			t.restoreCursor()
 		}
 	}
 	t.top, t.bot = 0, t.rows-1
-	t.cur.wrapPending = false
 }
 
 func (t *Terminal) eraseDisplay(mode int) {

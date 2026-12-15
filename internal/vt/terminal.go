@@ -54,6 +54,8 @@ type cursor struct {
 
 type screen struct {
 	lines []Line
+	cur   cursor // live cursor on this screen
+	saved cursor // cursor saved on this screen (DECSC/CSI s)
 }
 
 // Terminal is a terminal emulator. Write feeds it the output of a
@@ -77,10 +79,8 @@ type Terminal struct {
 	// scrollback, which a later resize that makes room brings back.
 	pushed int
 
-	cur         cursor
-	saved       cursor
-	savedAlt    cursor
-	top, bot    int // scroll region, inclusive
+	cur         *cursor // active screen's live cursor
+	top, bot    int     // scroll region, inclusive
 	tabs        []bool
 	modes       Modes
 	style       CursorStyle
@@ -171,9 +171,7 @@ func (t *Terminal) reset() {
 	t.primary = screen{lines: t.blankLines(t.rows)}
 	t.alt = screen{lines: t.blankLines(t.rows)}
 	t.altActive = false
-	t.cur = cursor{}
-	t.saved = cursor{}
-	t.savedAlt = cursor{}
+	t.cur = &t.primary.cur
 	t.top, t.bot = 0, t.rows-1
 	t.modes = Modes{CursorVisible: true, AutoWrap: true}
 	t.style, t.styleSet = CursorBlock, false
@@ -307,11 +305,8 @@ func (t *Terminal) Resize(cols, rows int) {
 		return
 	}
 	t.gen++
-	primary, alt := &t.cur, &t.savedAlt
-	if t.altActive {
-		primary, alt = &t.saved, &t.cur
-	}
-	t.resizePrimary(cols, rows, primary)
+	t.resizePrimary(cols, rows, &t.primary.cur)
+	alt := &t.alt.cur
 	ls := t.alt.lines
 	for i := range ls {
 		ls[i] = fitLine(ls[i], cols)
