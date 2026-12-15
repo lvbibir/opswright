@@ -134,9 +134,13 @@ func (a *App) followCwd(c *ui.Context) {
 // of its environment, or as the connection's one terminal when it took
 // no tag (session.ProbeCwd). It runs every probeEvery, and probeAfterEnter
 // after an Enter typed into the shell, which may have changed it; not
-// again on a connection where probeTries reads in a row failed. It
-// returns how soon it wants a frame again, 0 for never.
+// again on a connection where probeTries reads in a row failed, nor on a
+// gateway that allows no exec channel. It returns how soon it wants a
+// frame again, 0 for never.
 func (a *App) probeCwd(tc *conn, now time.Time) time.Duration {
+	if !a.gatewayExecChannel(tc.host) {
+		return 0
+	}
 	if tc.up.IsZero() || tc.s.Term.Cwd() != "" {
 		return 0
 	}
@@ -332,8 +336,10 @@ var hostnameTimeout = 10 * time.Second
 // address in its settings. Otherwise it is matched against the server's
 // hostname, asked once per connection by running "hostname" on it (while
 // it is asked, the report waits); should that fail, the first host the
-// terminal reports is taken as the server's. Short and full names match
-// ("web1" and "web1.example.com").
+// terminal reports is taken as the server's. A gateway that allows no
+// exec channel cannot be asked, so its first reported host is taken as
+// the server's at once. Short and full names match ("web1" and
+// "web1.example.com").
 func (a *App) cwdOnHost(tc *conn, host string) bool {
 	if host == "" || strings.EqualFold(host, "localhost") || sameHostName(host, tc.host.Address) {
 		return true
@@ -344,6 +350,10 @@ func (a *App) cwdOnHost(tc *conn, host string) bool {
 	}
 	switch tc.nameAsk {
 	case nameUnasked:
+		if !a.gatewayExecChannel(tc.host) {
+			tc.nameAsk, tc.name = nameFailed, host
+			return true
+		}
 		tc.nameAsk = nameAsking
 		a.askHostname(tc, connects)
 		return false

@@ -355,7 +355,7 @@ func TestHistoryCmds(t *testing.T) {
 }
 
 // TestCanListPaths: not in a container's shell, nor on a server found
-// without SFTP.
+// without SFTP, nor through a gateway that allows no SFTP.
 func TestCanListPaths(t *testing.T) {
 	a, _ := newTestApp(t)
 	cn := &conn{host: assets.Host{ID: "web"}}
@@ -370,6 +370,37 @@ func TestCanListPaths(t *testing.T) {
 	a.suggests().host("web").noSFTP = true
 	if a.canListPaths(cn) {
 		t.Error("paths listed on a server without SFTP")
+	}
+	// A routed gateway declares its capabilities; without SFTP it lists
+	// nothing, as a files pane cannot be opened on it either.
+	cr, err := a.Store().SaveCredential(assets.Credential{Name: "bastion", Kind: assets.CredPassword})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gw, err := a.Store().SaveGateway(assets.Gateway{Name: "bastion", Address: "10.0.0.9", User: "me", CredentialID: cr.ID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cn.host.GatewayID = gw.ID
+	a.suggests().host("web").noSFTP = false
+	if a.canListPaths(cn) {
+		t.Error("paths listed through a gateway without SFTP")
+	}
+	gw.SFTP = true
+	if _, err := a.Store().SaveGateway(gw); err != nil {
+		t.Fatal(err)
+	}
+	if !a.canListPaths(cn) {
+		t.Error("paths not listed through a gateway with SFTP")
+	}
+	// A forwarding gateway reaches the host's own sshd, so its files
+	// are listed regardless of the gateway's own sftp bit.
+	gw.DirectTCPIP, gw.SFTP = true, false
+	if _, err := a.Store().SaveGateway(gw); err != nil {
+		t.Fatal(err)
+	}
+	if !a.canListPaths(cn) {
+		t.Error("paths not listed through a forwarding gateway")
 	}
 }
 

@@ -135,8 +135,8 @@ func (a *App) canSuggest(cn *conn) bool {
 }
 
 // canListPaths reports whether the folders of cn's paths can be listed:
-// on this computer, but for Windows' shells; on a server, with SFTP; not
-// in a container.
+// on this computer, but for Windows' shells; on a server, with SFTP and a
+// gateway that allows it; not in a container.
 func (a *App) canListPaths(cn *conn) bool {
 	switch {
 	case cn.container:
@@ -144,7 +144,7 @@ func (a *App) canListPaths(cn *conn) bool {
 	case isLocal(cn.host.ID):
 		return runtime.GOOS != "windows"
 	}
-	return !a.suggests().host(cn.host.ID).noSFTP
+	return a.gatewaySFTP(cn.host) && !a.suggests().host(cn.host.ID).noSFTP
 }
 
 // suggestCwd is the folder cn's shell is in on its host, "" when it is not
@@ -206,6 +206,9 @@ func (a *App) readSuggestHistory(cn *conn, now time.Time) {
 	st := a.suggests()
 	h := st.host(cn.host.ID)
 	if h.reading || !h.at.IsZero() && (!h.stale || now.Sub(h.at) < suggestEvery) {
+		return
+	}
+	if !a.gatewayExecChannel(cn.host) {
 		return
 	}
 	local := isLocal(cn.host.ID)
