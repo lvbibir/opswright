@@ -2,6 +2,7 @@ package main
 
 import (
 	"log"
+	"runtime"
 
 	"github.com/egoist/mygo"
 	"github.com/lvbibir/opswright/icon"
@@ -42,17 +43,21 @@ func newDesktop(a *app.App, w *mygo.Window) *desktop {
 		}
 		return d
 	}
+	d.updateMenu()
 	mygo.App.OnLocaleChanged(func(string) {
+		d.updateMenu()
 		d.refreshPanel()
 	})
 	mygo.Theme.OnUpdated(d.refreshPanel)
 	d.tray.OnClick(d.clickTray)
-	d.tray.OnRightClick(func() {
-		d.closePanel()
-		d.tray.SetMenu(d.menu())
-		defer d.tray.SetMenu(nil)
-		d.tray.PopUpMenu()
-	})
+	if runtime.GOOS != "linux" {
+		d.tray.OnRightClick(func() {
+			d.closePanel()
+			d.tray.SetMenu(d.menu())
+			defer d.tray.SetMenu(nil)
+			d.tray.PopUpMenu()
+		})
+	}
 	mygo.App.OnQuit(d.tray.Destroy)
 	return d
 }
@@ -65,6 +70,9 @@ func (d *desktop) createTray() {
 
 func (d *desktop) menu() *mygo.Menu {
 	items := []*mygo.MenuItem{}
+	if runtime.GOOS == "linux" {
+		items = append(items, &mygo.MenuItem{Label: locales.TrayOpenHosts(), Click: func(*mygo.MenuItem, *mygo.Window) { d.openPanel() }})
+	}
 	for _, item := range []struct {
 		label  string
 		action app.TrayAction
@@ -80,6 +88,16 @@ func (d *desktop) menu() *mygo.Menu {
 	}
 	items = append(items, mygo.Separator(), &mygo.MenuItem{Label: locales.TrayQuit(), Click: func(*mygo.MenuItem, *mygo.Window) { d.trayAction(app.TrayQuit) }})
 	return mygo.NewMenu(items)
+}
+
+// updateMenu gives the tray its persistent menu on Linux, where
+// AppIndicator (StatusNotifierItem) reports no right-click and panels show
+// that menu instead; the click handler stays connected alongside it so
+// panels that use Activate (Noctalia, KDE) run a left click directly.
+func (d *desktop) updateMenu() {
+	if runtime.GOOS == "linux" {
+		d.tray.SetMenu(d.menu())
+	}
 }
 
 // activate handles an explicit reopen (for example a Dock click), not focus.

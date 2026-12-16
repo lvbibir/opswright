@@ -204,6 +204,16 @@ func (msgs Messages) CloseTabsBeforeQuitNote() string {
 	return Catalog.Format(msgs.locale, "closeTabsBeforeQuitNote", nil)
 }
 
+// TrayOpenHosts says "Open Host Popup"
+// in the language the app shows.
+func TrayOpenHosts() string { return In(i18n.Locale()).TrayOpenHosts() }
+
+// TrayOpenHosts says "Open Host Popup"
+// in the language of msgs.
+func (msgs Messages) TrayOpenHosts() string {
+	return Catalog.Format(msgs.locale, "trayOpenHosts", nil)
+}
+
 // TrayOpenPanel says "Open Main Panel"
 // in the language the app shows.
 func TrayOpenPanel() string { return In(i18n.Locale()).TrayOpenPanel() }

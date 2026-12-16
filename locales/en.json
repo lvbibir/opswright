@@ -17,6 +17,7 @@
   "closeBehaviorNote": "Hiding to the tray keeps sessions and background services running.",
   "closeTabsBeforeQuit": "Close all tabs before closing the window",
   "closeTabsBeforeQuitNote": "When closing the window is set to quit and tabs are open, it closes them all and keeps Opswright running; the next close quits. Turning this off quits at once. Editors with unsaved changes are asked first.",
+  "trayOpenHosts": "Open Host Popup",
   "trayOpenPanel": "Open Main Panel",
   "trayShortcuts": "Shortcuts",
   "trayPanelFailed": "Could not open the tray panel.",
