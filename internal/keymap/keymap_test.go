@@ -20,6 +20,10 @@ func TestRoundTrip(t *testing.T) {
 		{Combo{ui.Super, ui.KeyBracketLeft}, "super+bracketleft"},
 		{Combo{ui.Ctrl, ui.KeyTab}, "ctrl+tab"},
 		{Combo{ui.Ctrl | ui.Shift, ui.KeyTab}, "ctrl+shift+tab"},
+		{Combo{0, ui.KeyTab}, "tab"},
+		{Combo{0, ui.KeyRight}, "right"},
+		{Combo{0, ui.KeyEnd}, "end"},
+		{Combo{ui.Super, ui.KeyRight}, "super+right"},
 		// A cleared shortcut: no keys, written None.
 		{Combo{}, None},
 	} {
@@ -41,7 +45,7 @@ func TestRoundTrip(t *testing.T) {
 			t.Errorf("Parse(%q) = %+v", s, c)
 		}
 	}
-	if Bindable(ui.KeyEnter) || Bindable(ui.KeyLeft) || !Bindable(ui.KeyF5) || !Bindable(ui.KeyBackquote) || !Bindable(ui.KeyTab) {
+	if Bindable(ui.KeyEnter) || Bindable(ui.KeyLeft) || !Bindable(ui.KeyF5) || !Bindable(ui.KeyBackquote) || !Bindable(ui.KeyTab) || !Bindable(ui.KeyRight) || !Bindable(ui.KeyEnd) {
 		t.Error("Bindable")
 	}
 }

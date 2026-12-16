@@ -1034,6 +1034,7 @@ func (v *termView) input(ev ui.InputEvent, cb clipboard) bool {
 			}
 		}
 		if v.suggestKey(ev.Key, mods) {
+			v.swallow = typesText(ev.Key)
 			return true
 		}
 		if b, ok := EncodeKey(ev.Key, mods, t.Modes()); ok {

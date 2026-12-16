@@ -1,7 +1,9 @@
 package app
 
 import (
+	"errors"
 	"maps"
+	"runtime"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -24,6 +26,7 @@ const (
 	actSplitDown      = "splitDown"
 	actOpenFiles      = "openFiles"
 	actFind           = "find"
+	actTermSuggest    = "terminalAcceptSuggestion"
 	actOpenAI         = "openAI"
 	actStopAI         = "stopAI"
 	actStopAllAI      = "stopAllAI"
@@ -56,6 +59,11 @@ func (a *App) showWorkspaceTab(i int) {
 	a.focusReq = a.ws.Tabs[i].Focused().ID
 }
 
+// Super+Right also sends End in EncodeKey on systems that deliver it.
+var suggestionDefaults = [...]keymap.Combo{
+	{Key: ui.KeyRight}, {Key: ui.KeyEnd}, {Mods: ui.Super, Key: ui.KeyRight},
+}
+
 // action is an action with a shortcut: what it is called, its icon in the
 // command palette, and the shortcut it has until one is recorded.
 type action struct {
@@ -81,6 +89,7 @@ var actions = []action{
 	{actSplitDown, locales.Messages.SplitDown, icons.SplitDown, keymap.Combo{Mods: appMods, Key: ui.KeyE}, false},
 	{actOpenFiles, locales.Messages.OpenFilesSplit, icons.Folder, keymap.Combo{Mods: appMods, Key: ui.KeyO}, false},
 	{actFind, locales.Messages.Find, icons.Search, keymap.Combo{Mods: appMods, Key: ui.KeyF}, false},
+	{actTermSuggest, locales.Messages.ShortcutAcceptSuggestion, icons.Completion, suggestionDefaults[0], false},
 	{actOpenAI, locales.Messages.OpenAIRight, icons.Robot, keymap.Combo{Mods: aiMods, Key: ui.KeyA}, false},
 	{actStopAI, locales.Messages.ShortcutStopAI, icons.Stop, keymap.Combo{Mods: stopMods, Key: ui.KeyPeriod}, false},
 	{actStopAllAI, locales.Messages.StopAllAI, icons.Stop, keymap.Combo{Mods: stopAllMods, Key: ui.KeyPeriod}, false},
@@ -106,17 +115,26 @@ func actionOf(id string) (action, bool) {
 	return actions[i], true
 }
 
+// shortcutFor returns the effective shortcut of action id with the
+// shortcuts recorded in custom, and whether it overrides the default.
+// For command suggestions any valid recording replaces the whole default
+// set, even when → alone is recorded.
+func shortcutFor(custom map[string]string, id string) (keymap.Combo, bool) {
+	ac, _ := actionOf(id)
+	if s, ok := custom[id]; ok {
+		if k, ok := keymap.Parse(s); ok && (k.Unbound() || shortcutRule(ac, k) == ruleOK) {
+			return k, id == actTermSuggest || k != ac.def
+		}
+	}
+	return ac.def, false
+}
+
 // shortcutOf is the shortcut of action id with the shortcuts recorded in
 // custom: its own, unless it has none, one that is cleared or one it may
 // not have. A cleared shortcut is unbound and runs on no key.
 func shortcutOf(custom map[string]string, id string) keymap.Combo {
-	ac, _ := actionOf(id)
-	if s, ok := custom[id]; ok {
-		if k, ok := keymap.Parse(s); ok && (k.Unbound() || shortcutRule(ac, k) == ruleOK) {
-			return k
-		}
-	}
-	return ac.def
+	k, _ := shortcutFor(custom, id)
+	return k
 }
 
 // keyOf is the shortcut of action id.
@@ -138,13 +156,14 @@ func (a *App) bound(id string, e menuEntry) menuEntry {
 
 // isAppShortcut reports a key the terminal leaves to the app, with the
 // shortcuts recorded in custom: the main window's actions. Saving is the
-// editor's, so Ctrl+S still reaches the shell.
+// editor's and accepting a command suggestion is the terminal's, so those
+// keys still reach it.
 func isAppShortcut(custom map[string]string, k ui.Key, mods ui.Modifiers) bool {
 	if k == ui.KeyUnknown {
 		return false // a modifier on its own, or Caps Lock: no action runs on it
 	}
 	for _, ac := range actions {
-		if !ac.editor && shortcutOf(custom, ac.id) == (keymap.Combo{Mods: mods, Key: k}) {
+		if !ac.editor && ac.id != actTermSuggest && shortcutOf(custom, ac.id) == (keymap.Combo{Mods: mods, Key: k}) {
 			return true
 		}
 	}
@@ -203,13 +222,41 @@ func reserved(editor bool) []keymap.Combo {
 	return out
 }
 
+// suggestionOnly keys move text or focus elsewhere; only command
+// suggestions may take them.
+func suggestionOnly(k ui.Key) bool {
+	return k == ui.KeyRight || k == ui.KeyEnd
+}
+
+// suggestionRule accepts Tab, →, End and F1–F12 alone, or a key with Ctrl,
+// Alt or Super, keeping Ctrl+C and the clipboard shortcuts.
+func suggestionRule(k keymap.Combo) rule {
+	switch {
+	case k.Mods == 0 && (suggestionOnly(k.Key) || k.Key == ui.KeyTab || k.Key >= ui.KeyF1 && k.Key <= ui.KeyF12):
+		return ruleOK
+	case k.Mods&(ui.Ctrl|ui.Alt|ui.Super) == 0:
+		return ruleMods
+	case k == (keymap.Combo{Mods: ui.Ctrl, Key: ui.KeyC}),
+		runtime.GOOS == "windows" && k == (keymap.Combo{Mods: ui.Ctrl, Key: ui.KeyV}),
+		slices.Contains(reserved(false), k):
+		return ruleReserved
+	}
+	return ruleOK
+}
+
 // shortcutRule says whether k may be the shortcut of ac. Its own default
 // always may.
 func shortcutRule(ac action, k keymap.Combo) rule {
+	if !keymap.Bindable(k.Key) {
+		return ruleKey
+	}
+	if ac.id == actTermSuggest {
+		return suggestionRule(k)
+	}
 	switch {
 	case k == ac.def:
 		return ruleOK
-	case !keymap.Bindable(k.Key):
+	case suggestionOnly(k.Key):
 		return ruleKey
 	case tabStep(ac, k):
 		return ruleOK
@@ -226,7 +273,11 @@ func shortcutRule(ac action, k keymap.Combo) rule {
 // shortcutProblem is why k cannot be the shortcut of action id, or "".
 func (a *App) shortcutProblem(m locales.Messages, id string, k keymap.Combo) string {
 	ac, _ := actionOf(id)
-	switch shortcutRule(ac, k) {
+	r := shortcutRule(ac, k)
+	if id == actTermSuggest && (r == ruleKey || r == ruleMods) {
+		return m.ShortcutSuggestionKeys(shortcutText(ui.Super, 0))
+	}
+	switch r {
 	case ruleKey:
 		return m.ShortcutKeyInvalid()
 	case ruleMods:
@@ -242,12 +293,16 @@ func (a *App) shortcutProblem(m locales.Messages, id string, k keymap.Combo) str
 	return ""
 }
 
-// setShortcut records k as the shortcut of action id; its default
-// forgets the one recorded.
-func (a *App) setShortcut(id string, k keymap.Combo) error {
+// setShortcut records k as the shortcut of action id. An action's default
+// forgets the one recorded, except for command suggestions, whose
+// recording replaces the whole default set.
+func (a *App) setShortcut(m locales.Messages, id string, k keymap.Combo) error {
+	if p := a.shortcutProblem(m, id, k); p != "" {
+		return errors.New(p)
+	}
 	s := a.settings
 	s.Shortcuts = maps.Clone(s.Shortcuts)
-	if ac, _ := actionOf(id); k == ac.def {
+	if ac, _ := actionOf(id); k == ac.def && id != actTermSuggest {
 		delete(s.Shortcuts, id)
 	} else {
 		if s.Shortcuts == nil {
@@ -255,6 +310,30 @@ func (a *App) setShortcut(id string, k keymap.Combo) error {
 		}
 		s.Shortcuts[id] = k.String()
 	}
+	return a.ApplySettings(s)
+}
+
+// resetShortcut restores action id's default, refusing when another
+// action now holds it.
+func (a *App) resetShortcut(m locales.Messages, id string) error {
+	ac, _ := actionOf(id)
+	if p := a.shortcutProblem(m, id, ac.def); p != "" {
+		return errors.New(p)
+	}
+	s := a.settings
+	s.Shortcuts = maps.Clone(s.Shortcuts)
+	delete(s.Shortcuts, id)
+	return a.ApplySettings(s)
+}
+
+// clearShortcut leaves action id unbound until another key is recorded.
+func (a *App) clearShortcut(id string) error {
+	s := a.settings
+	s.Shortcuts = maps.Clone(s.Shortcuts)
+	if s.Shortcuts == nil {
+		s.Shortcuts = map[string]string{}
+	}
+	s.Shortcuts[id] = keymap.None
 	return a.ApplySettings(s)
 }
 
@@ -268,7 +347,7 @@ func (a *App) shortcuts(c *ui.Context) {
 		a.recording, a.recordErr = "", ""
 	}
 	for _, ac := range actions {
-		if ac.editor {
+		if ac.editor || ac.id == actTermSuggest {
 			continue
 		}
 		if a.pressed(c, ac.id) {

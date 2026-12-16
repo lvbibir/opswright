@@ -7770,6 +7770,48 @@ func (msgs Messages) ShortcutSaveFile() string {
 	return Catalog.Format(msgs.locale, "shortcutSaveFile", nil)
 }
 
+// ShortcutAcceptSuggestion says "Accept command suggestion"
+// in the language the app shows.
+func ShortcutAcceptSuggestion() string { return In(i18n.Locale()).ShortcutAcceptSuggestion() }
+
+// ShortcutAcceptSuggestion says "Accept command suggestion"
+// in the language of msgs.
+func (msgs Messages) ShortcutAcceptSuggestion() string {
+	return Catalog.Format(msgs.locale, "shortcutAcceptSuggestion", nil)
+}
+
+// ShortcutSuggestionNote says "A custom shortcut replaces the default keys. With no suggestion, the key works as usual."
+// in the language the app shows.
+func ShortcutSuggestionNote() string { return In(i18n.Locale()).ShortcutSuggestionNote() }
+
+// ShortcutSuggestionNote says "A custom shortcut replaces the default keys. With no suggestion, the key works as usual."
+// in the language of msgs.
+func (msgs Messages) ShortcutSuggestionNote() string {
+	return Catalog.Format(msgs.locale, "shortcutSuggestionNote", nil)
+}
+
+// ShortcutSuggestionKeys says "Use Tab, →, End or F1–F12, or hold Ctrl, Alt or {superKey} with a key."
+// in the language the app shows.
+func ShortcutSuggestionKeys(superKey string) string {
+	return In(i18n.Locale()).ShortcutSuggestionKeys(superKey)
+}
+
+// ShortcutSuggestionKeys says "Use Tab, →, End or F1–F12, or hold Ctrl, Alt or {superKey} with a key."
+// in the language of msgs.
+func (msgs Messages) ShortcutSuggestionKeys(superKey string) string {
+	return Catalog.Format(msgs.locale, "shortcutSuggestionKeys", map[string]any{"superKey": superKey})
+}
+
+// ShortcutOr says "or"
+// in the language the app shows.
+func ShortcutOr() string { return In(i18n.Locale()).ShortcutOr() }
+
+// ShortcutOr says "or"
+// in the language of msgs.
+func (msgs Messages) ShortcutOr() string {
+	return Catalog.Format(msgs.locale, "shortcutOr", nil)
+}
+
 // ZoomIn says "Zoom in"
 // in the language the app shows.
 func ZoomIn() string { return In(i18n.Locale()).ZoomIn() }
@@ -19036,14 +19078,26 @@ func (msgs Messages) TerminalCompletion() string {
 	return Catalog.Format(msgs.locale, "terminalCompletion", nil)
 }
 
-// TerminalCompletionNote says "Shows the rest of a command run before, dimmed after the cursor; → or End types it. Paths list the folder's entries…"
+// TerminalCompletionNote says "Shows suggestions from your shell history in dimmed text. List paths with a shortcut or as you type."
 // in the language the app shows.
 func TerminalCompletionNote() string { return In(i18n.Locale()).TerminalCompletionNote() }
 
-// TerminalCompletionNote says "Shows the rest of a command run before, dimmed after the cursor; → or End types it. Paths list the folder's entries…"
+// TerminalCompletionNote says "Shows suggestions from your shell history in dimmed text. List paths with a shortcut or as you type."
 // in the language of msgs.
 func (msgs Messages) TerminalCompletionNote() string {
 	return Catalog.Format(msgs.locale, "terminalCompletionNote", nil)
+}
+
+// TerminalCompletionShortcut says "Press {keys} to accept a suggestion. You can change this in Keyboard Shortcuts."
+// in the language the app shows.
+func TerminalCompletionShortcut(keys string) string {
+	return In(i18n.Locale()).TerminalCompletionShortcut(keys)
+}
+
+// TerminalCompletionShortcut says "Press {keys} to accept a suggestion. You can change this in Keyboard Shortcuts."
+// in the language of msgs.
+func (msgs Messages) TerminalCompletionShortcut(keys string) string {
+	return Catalog.Format(msgs.locale, "terminalCompletionShortcut", map[string]any{"keys": keys})
 }
 
 // CompletionOff says "Off"

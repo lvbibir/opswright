@@ -4,6 +4,7 @@ import (
 	"runtime"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/fonts"
@@ -540,7 +541,11 @@ func (a *App) prefTerminal(c *ui.Context, m locales.Messages, tok theme.Tokens, 
 	})
 	a.highlightSection(c, m, tok, s, changed)
 	a.settingsSection(c, tok, icons.Completion, m.CompletionSection(), func(g *settingsGroup) {
-		g.row(m.TerminalCompletion(), m.TerminalCompletionNote(), func() {
+		note := m.TerminalCompletionNote()
+		if keys, _ := a.shortcutKeys(actTermSuggest); !(len(keys) == 1 && keys[0].Unbound()) {
+			note += "\n" + m.TerminalCompletionShortcut(a.suggestionKeyText(m))
+		}
+		g.row(m.TerminalCompletion(), note, func() {
 			codes := []string{settings.CompletionOff, settings.CompletionInline, settings.CompletionAuto}
 			a.completionChoice = max(slices.Index(codes, s.TerminalCompletion), 0)
 			if formSegmented(c.Key("completion"), &a.completionChoice, false, m.CompletionOff(), m.CompletionInline(), m.CompletionAuto()).Label(m.TerminalCompletion()).Changed() {
@@ -756,6 +761,10 @@ func keyCaps(mods ui.Modifiers, key ui.Key) []string {
 		out = append(out, "Space")
 	case key == ui.KeyTab:
 		out = append(out, "Tab")
+	case key == ui.KeyRight:
+		out = append(out, "→")
+	case key == ui.KeyEnd:
+		out = append(out, "End")
 	case printable[key][0] != 0:
 		out = append(out, string(printable[key][0]))
 	case key == ui.KeyDelete:
@@ -766,20 +775,57 @@ func keyCaps(mods ui.Modifiers, key ui.Key) []string {
 	return out
 }
 
+// shortcutKeys lists the keys settings show for action id: the recorded
+// one, or the defaults. Command suggestions have a set of default keys.
+func (a *App) shortcutKeys(id string) ([]keymap.Combo, bool) {
+	k, changed := shortcutFor(a.settings.Shortcuts, id)
+	if id == actTermSuggest && !changed {
+		if runtime.GOOS == "darwin" {
+			return suggestionDefaults[:], false
+		}
+		return suggestionDefaults[:2], false
+	}
+	return []keymap.Combo{k}, changed
+}
+
+func (a *App) suggestionKeyText(m locales.Messages) string {
+	keys, _ := a.shortcutKeys(actTermSuggest)
+	var names []string
+	for _, k := range keys {
+		names = append(names, shortcutText(k.Mods, k.Key))
+	}
+	return strings.Join(names, " "+m.ShortcutOr()+" ")
+}
+
+func shortcutCaps(c *ui.Context, m locales.Messages, tok theme.Tokens, keys []keymap.Combo) {
+	for i, k := range keys {
+		if i > 0 {
+			ui.Text(c, m.ShortcutOr()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
+		}
+		for _, cap := range keyCaps(k.Mods, k.Key) {
+			keyCap(c, tok, cap)
+		}
+	}
+}
+
 // shortcutsPage lists the actions with their shortcuts: each records a
 // new one, clears it, or goes back to its own.
 func (a *App) shortcutsPage(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	custom := false
 	a.settingsSection(c, tok, nil, "", func(g *settingsGroup) {
 		for _, ac := range actions {
-			k := a.keyOf(ac.id)
+			keys, changed := a.shortcutKeys(ac.id)
+			k := keys[0]
 			label := ac.label(m)
 			recording := a.recording == ac.id
 			note := ""
-			if recording {
+			switch {
+			case recording:
 				note = m.ShortcutRecordHint()
+			case ac.id == actTermSuggest:
+				note = m.ShortcutSuggestionNote()
 			}
-			custom = custom || k != ac.def
+			custom = custom || changed
 			g.row(label, note, func() {
 				if recording {
 					a.shortcutRecorder(c, m, tok, label)
@@ -788,20 +834,18 @@ func (a *App) shortcutsPage(c *ui.Context, m locales.Messages, tok theme.Tokens)
 				if k.Unbound() {
 					ui.Text(c, m.ShortcutNone()).FontSize(theme.Footnote).TextColor(tok.TextMuted).SingleLine()
 				} else {
-					for _, cap := range keyCaps(k.Mods, k.Key) {
-						keyCap(c, tok, cap)
-					}
+					shortcutCaps(c, m, tok, keys)
 				}
 				if (IconButton{Icon: icons.Record, Label: m.ShortcutRecord(label), Size: Small}).Clicked(c, "sc:rec:"+ac.id) {
 					a.recording, a.recordErr = ac.id, ""
 				}
 				if !k.Unbound() && (IconButton{Icon: icons.Delete, Label: m.ShortcutClear(label), Size: Small}).Clicked(c, "sc:clear:"+ac.id) {
-					if err := a.setShortcut(ac.id, keymap.Combo{}); err != nil {
+					if err := a.clearShortcut(ac.id); err != nil {
 						a.toastError(m.ErrGeneric(err.Error()))
 					}
 				}
-				if k != ac.def && (IconButton{Icon: icons.Reset, Label: m.ShortcutReset(label), Size: Small}).Clicked(c, "sc:reset:"+ac.id) {
-					if err := a.setShortcut(ac.id, ac.def); err != nil {
+				if changed && (IconButton{Icon: icons.Reset, Label: m.ShortcutReset(label), Size: Small}).Clicked(c, "sc:reset:"+ac.id) {
+					if err := a.resetShortcut(m, ac.id); err != nil {
 						a.toastError(m.ErrGeneric(err.Error()))
 					}
 				}
@@ -861,11 +905,7 @@ func (a *App) recordKey(m locales.Messages, ev ui.InputEvent) {
 		return
 	}
 	k := keymap.Combo{Mods: ev.Mods, Key: key}
-	if p := a.shortcutProblem(m, a.recording, k); p != "" {
-		a.recordErr = p
-		return
-	}
-	if err := a.setShortcut(a.recording, k); err != nil {
+	if err := a.setShortcut(m, a.recording, k); err != nil {
 		a.recordErr = m.ErrGeneric(err.Error())
 		return
 	}

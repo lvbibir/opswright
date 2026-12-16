@@ -2,11 +2,13 @@ package app
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/lvbibir/opswright/internal/cmdline"
+	"github.com/lvbibir/opswright/internal/keymap"
 	"github.com/lvbibir/opswright/internal/settings"
 	"github.com/lvbibir/opswright/internal/theme"
 	"github.com/lvbibir/opswright/internal/vt"
@@ -15,11 +17,12 @@ import (
 // A terminal completes the command typed at a shell's prompt as
 // settings.TerminalCompletion says: the rest of the newest command the
 // host's shell ran that starts as the line does shows dimmed after the
-// cursor, and → or End types it; the entries of the folder of the path
-// being typed list beside the cursor on the path list's shortcut, or by
-// themselves, ↑ and ↓ choosing and Enter or Tab typing the rest of the
-// name. Nothing reaches the shell before a key or a click accepts, and
-// Tab goes to the shell when no list shows.
+// cursor, and the recorded suggestion shortcut types it. The entries of
+// the folder of the path being typed list beside the cursor on the path
+// list's shortcut, or by themselves, ↑ and ↓ choosing and Enter or Tab
+// typing the rest of the name. Tab takes a path entry before a command
+// suggestion, and goes to the shell when neither shows. Nothing reaches
+// the shell before a key or a click accepts.
 //
 // What is typed is read off the screen, as the line editor shows it: the
 // text of the cursor's line after the prompt, which is what was before
@@ -364,7 +367,7 @@ func (v *termView) suggestKey(k ui.Key, mods ui.Modifiers) bool {
 			return true
 		}
 	}
-	if !acceptsGhost(k, mods) {
+	if !acceptsGhost(v.shortcuts, keymap.Combo{Mods: mods, Key: k}) {
 		return false
 	}
 	s.refresh(t)
@@ -375,10 +378,15 @@ func (v *termView) suggestKey(k ui.Key, mods ui.Modifiers) bool {
 	return true
 }
 
-// acceptsGhost reports the keys that type the rest of the command
-// suggested: →, End, and ⌘→ (the line's end).
-func acceptsGhost(k ui.Key, mods ui.Modifiers) bool {
-	return mods == 0 && (k == ui.KeyRight || k == ui.KeyEnd) || mods == ui.Super && k == ui.KeyRight
+// acceptsGhost reports whether k types the rest of the command suggested.
+// A recorded shortcut replaces the whole default set: →, End and ⌘→ (the
+// line's end). A cleared shortcut accepts no key.
+func acceptsGhost(custom map[string]string, k keymap.Combo) bool {
+	key, changed := shortcutFor(custom, actTermSuggest)
+	if changed {
+		return !key.Unbound() && key == k
+	}
+	return slices.Contains(suggestionDefaults[:], k)
 }
 
 // acceptPath types the rest of the name of the path list's entry i: a

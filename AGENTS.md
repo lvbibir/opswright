@@ -64,7 +64,7 @@ Opswright 是 [SSHYard](https://github.com/Licoy/sshyard) (作者 [Licoy](https:
 - 应用级快捷键用 `appMods` (Ctrl+Shift), 以便终端能处理裸 Ctrl+字母。新增应用快捷键必须走 `isAppShortcut`, 让终端让出该键。
 - 在 Windows 上, 终端用 Ctrl+V 粘贴、用 Ctrl+C 复制选区。没有选区时, Ctrl+C 交给 shell。
 - 不要占用平台标准的编辑快捷键 (⌘A、⌘C、⌘V 及其等价键)。
-- 用户可以录制自己的快捷键 (`settings.Shortcuts`)。新增应用快捷键就是 `actions` (`internal/app/keymap.go`) 里的一条, 调度器、`isAppShortcut`、菜单、快捷键页面和命令面板都读它; 绝不用硬编码的 `c.Shortcut` 去占键。录制的快捷键必须带 `shortcutMods`, 少数动作的默认键除外 (`shortcutRule` 里 `tabStep`、`quickCommandsKey` 放行的那些)。
+- 用户可以录制自己的快捷键 (`settings.Shortcuts`)。新增应用快捷键就是 `actions` (`internal/app/keymap.go`) 里的一条, 调度器、`isAppShortcut`、菜单、快捷键页面和命令面板都读它; 绝不用硬编码的 `c.Shortcut` 去占键。录制的快捷键必须带 `shortcutMods`, 少数动作的默认键除外 (`shortcutRule` 里 `tabStep`、`quickCommandsKey` 放行的那些)。采纳命令建议 (`actTermSuggest`, 键名 `terminalAcceptSuggestion`) 仅由终端处理, 默认 →、End、Super+→; 录制后替换整组默认键, 只接受 Tab、→、End、F1–F12 或带 Ctrl/Alt/Super 的组合, 不占用 Ctrl+C 与终端剪贴板快捷键, Tab 优先采纳路径候选项。
 
 ## 测试与检查
 
