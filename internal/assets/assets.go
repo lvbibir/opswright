@@ -42,6 +42,19 @@ const (
 	MetricsOff MetricsMode = "off"
 )
 
+// AntiIdleMode is a host's anti-idle input: follow the setting
+// (settings.AntiIdle), on, or off.
+type AntiIdleMode string
+
+const (
+	// AntiIdleFollow uses the setting.
+	AntiIdleFollow AntiIdleMode = ""
+	// AntiIdleOn sends it whatever the setting.
+	AntiIdleOn AntiIdleMode = "on"
+	// AntiIdleOff never sends it.
+	AntiIdleOff AntiIdleMode = "off"
+)
+
 // AuthMethod is how a host authenticates.
 type AuthMethod string
 
@@ -128,6 +141,13 @@ type Host struct {
 	// Metrics is whether this host shows the metrics bar: follow the
 	// global setting, always, or never.
 	Metrics MetricsMode `json:"metrics,omitempty"`
+	// AntiIdle is whether an SSH or Telnet host's terminals type input
+	// by themselves while the user types none: follow the setting, on or
+	// off. AntiIdleSeconds and AntiIdleSend override the setting's
+	// interval and input (settings.ParseIdleSend); 0 and "" follow it.
+	AntiIdle        AntiIdleMode `json:"antiIdle,omitempty"`
+	AntiIdleSeconds int          `json:"antiIdleSeconds,omitempty"`
+	AntiIdleSend    string       `json:"antiIdleSend,omitempty"`
 	// AIPolicy is the host's AI permission override. An empty mode
 	// inherits the global default.
 	AIPolicy AIPolicy `json:"aiPolicy,omitempty"`
@@ -257,6 +277,20 @@ func (h *Host) Normalize() {
 	case MetricsFollow, MetricsOn, MetricsOff:
 	default:
 		h.Metrics = MetricsFollow
+	}
+	switch h.AntiIdle {
+	case AntiIdleFollow, AntiIdleOn, AntiIdleOff:
+	default:
+		h.AntiIdle = AntiIdleFollow
+	}
+	if h.AntiIdleSeconds != 0 && !settings.IdleSecondsOK(h.AntiIdleSeconds) {
+		h.AntiIdleSeconds = 0
+	}
+	if _, err := settings.ParseIdleSend(h.AntiIdleSend); err != nil {
+		h.AntiIdleSend = ""
+	}
+	if !h.SSH() && h.Protocol != ProtoTelnet {
+		h.AntiIdle, h.AntiIdleSeconds, h.AntiIdleSend = AntiIdleFollow, 0, ""
 	}
 	h.AIPolicy.normalize()
 }

@@ -52,6 +52,16 @@ type Settings struct {
 	TerminalFontSize    int  `json:"terminalFontSize"`
 	KeepAliveSeconds    int  `json:"keepAliveSeconds"`
 	AutoReconnect       bool `json:"autoReconnect"`
+	// AntiIdle types AntiIdleSend into SSH and Telnet terminals after
+	// AntiIdleSeconds without input, so servers that end idle sessions
+	// keep them; a host may override it (assets.Host.AntiIdle).
+	// AntiIdleSend is written with escapes (ParseIdleSend), "" an Enter.
+	// AntiIdleAnytime sends it whatever runs, except a full-screen
+	// program, instead of only at an empty prompt.
+	AntiIdle        bool   `json:"antiIdle,omitempty"`
+	AntiIdleSeconds int    `json:"antiIdleSeconds"`
+	AntiIdleSend    string `json:"antiIdleSend,omitempty"`
+	AntiIdleAnytime bool   `json:"antiIdleAnytime,omitempty"`
 	// ReturnToFolder takes an SSH terminal whose connection came back
 	// to the folder its shell was in before, as the shell reported it.
 	ReturnToFolder bool    `json:"returnToFolder"`
@@ -728,7 +738,7 @@ const (
 
 // Default returns the defaults.
 func Default() Settings {
-	return Settings{Background: DefaultBackground(), Theme: theme.Dark, CloseBehavior: CloseToTray, CloseTabsBeforeQuit: true, TrayClick: TrayClickPanel, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
+	return Settings{Background: DefaultBackground(), Theme: theme.Dark, CloseBehavior: CloseToTray, CloseTabsBeforeQuit: true, TrayClick: TrayClickPanel, TrayHeight: DefaultTrayHeight, CheckUpdates: true, UpdateIntervalHours: 1, TerminalFontSize: 13, TerminalLineHeight: 100, TerminalCharWidth: 100, TerminalCursorStyle: CursorBlock, TerminalCursorBlink: true, TerminalScrollOnKey: true, TerminalCompletion: CompletionInline, KeepAliveSeconds: 30, AntiIdleSeconds: AntiIdleDefault, AutoReconnect: true, ReturnToFolder: true, SidebarWidth: 240, MonospacedOnly: true, TransferConcurrency: 3, KeepAwake: true, OpenConfirmMB: 10, FilesSplit: 50, FilesEdge: FilesRight, TerminalRightClick: RightClickMenu, EditorTreeWidth: 240, TerminalTransfers: true, OSC52Write: OSC52Ask, OSC52MaxBytes: OSC52MaxDefault, OSC52Notify: true, MetricsEnabled: true, MetricsInterval: 2,
 		AIDefaultMode: "ask", AIReviewStrictness: AIReviewStandard, AIContextLines: 200, AIAuditRetentionDays: 90, AIRequestTimeout: DefaultAIRequestTimeout, AIRedact: true, MCPHost: MCPHostDefault, MCPPort: MCPPortDefault, LocalKeys: true, LocalBackup: localBackupDefault(), Highlight: Highlight{On: true}}
 }
 
@@ -796,6 +806,12 @@ func (s *Settings) Normalize() {
 	}
 	if s.KeepAliveSeconds < 0 || s.KeepAliveSeconds > 600 {
 		s.KeepAliveSeconds = d.KeepAliveSeconds
+	}
+	if !IdleSecondsOK(s.AntiIdleSeconds) {
+		s.AntiIdleSeconds = d.AntiIdleSeconds
+	}
+	if _, err := ParseIdleSend(s.AntiIdleSend); err != nil {
+		s.AntiIdleSend = ""
 	}
 	if s.TerminalType = strings.TrimSpace(s.TerminalType); s.TerminalType == session.DefaultTerm || !session.TermOK(s.TerminalType) {
 		s.TerminalType = ""

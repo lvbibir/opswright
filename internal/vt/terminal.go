@@ -90,6 +90,7 @@ type Terminal struct {
 	cwd         string
 	cwdHost     string // the host the cwd report named
 	cwdReports  uint64 // how many directory reports came, the same one too
+	cmdRunning  bool   // the last OSC 133 mark was C
 	remoteHost  string // OSC 1337 RemoteHost's host
 	g0Graphics  bool
 	g1Graphics  bool
@@ -117,8 +118,9 @@ type Terminal struct {
 	outputBuf      [4]byte
 	outputLen      int
 	outputDecoder  *encoding.Decoder
-	// onlyOSC is set while a tmux passthrough payload is parsed: OSC 52
-	// and OSC 0/2 apply, and nothing else changes the screen.
+	// onlyOSC is set while a tmux passthrough payload is parsed: OSC 52,
+	// OSC 0/2 and OSC 133 prompt marks apply, and nothing else changes the
+	// screen.
 	onlyOSC bool
 	// DCS, for tmux passthrough (ESC P tmux ; … ST). Other DCS is ignored.
 	dcs        []byte
@@ -256,6 +258,14 @@ func (t *Terminal) CwdHost() string {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	return t.cwdHost
+}
+
+// CmdRunning reports whether OSC 133 says a command runs: the last
+// mark was C, or false after A, B or D.
+func (t *Terminal) CmdRunning() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.cmdRunning
 }
 
 // Modes returns the terminal's modes.

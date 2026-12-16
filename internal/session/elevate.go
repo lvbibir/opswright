@@ -155,7 +155,7 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 			return true // nothing was typed
 		}
 	}
-	if err := in.send([]byte(e.Command + "\r")); err != nil {
+	if err := in.sendInternal([]byte(e.Command + "\r")); err != nil {
 		a.stop()
 		return true // nothing was typed
 	}

@@ -365,8 +365,9 @@ func (t *Terminal) finishDCS() {
 	t.feedPassthrough(inner)
 }
 
-// feedPassthrough parses a tmux passthrough payload. Only OSC 52 and
-// OSC 0/2 take effect; anything else is consumed and ignored.
+// feedPassthrough parses a tmux passthrough payload. Only OSC 52, OSC
+// 0/2 and OSC 133 prompt marks take effect; anything else is consumed and
+// ignored.
 func (t *Terminal) feedPassthrough(p []byte) {
 	t.onlyOSC = true
 	t.state = sGround

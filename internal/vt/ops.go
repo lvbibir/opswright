@@ -328,8 +328,9 @@ func (t *Terminal) oscDone() {
 	t.osc52 = false
 	s := string(t.osc)
 	num, rest, _ := strings.Cut(s, ";")
-	// A tmux passthrough may carry only a clipboard write or a title.
-	if t.onlyOSC && num != "0" && num != "2" && num != "52" {
+	// A tmux passthrough may carry only a clipboard write, a title or an
+	// OSC 133 prompt mark.
+	if t.onlyOSC && num != "0" && num != "2" && num != "52" && num != "133" {
 		return
 	}
 	switch num {
@@ -341,6 +342,14 @@ func (t *Terminal) oscDone() {
 		if h, d := cwdURL(rest); d != "" {
 			t.cwd, t.cwdHost = d, h
 			t.cwdReports++
+		}
+	case "133":
+		mark, _, _ := strings.Cut(rest, ";")
+		switch mark {
+		case "A", "B", "D":
+			t.cmdRunning = false
+		case "C":
+			t.cmdRunning = true
 		}
 	case "1337":
 		if d, ok := strings.CutPrefix(rest, "CurrentDir="); ok && strings.HasPrefix(d, "/") {

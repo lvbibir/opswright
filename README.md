@@ -47,6 +47,7 @@ Opswright is a modified version of [SSHYard](https://github.com/Licoy/sshyard), 
   - Command suggestions from the host's shell history as you type, accepted with → or End, and a list of the folder's files to complete paths from
   - Telnet, serial ports and local terminals besides SSH (PowerShell, CMD, Git Bash and WSL on Windows)
   - Shared connections across panes on the same host, with automatic reconnection that acts at once on a network change or wake from sleep and returns the shell to its folder
+  - Optional anti-idle input: after a set time without typing, an SSH or Telnet terminal sends an Enter (or your own keys) at an empty prompt, so a shell's `TMOUT` or a bastion's idle timeout does not close it; set globally or per host
 
 - **Workspace**
   - System monitor, process usage, host details, snippets, command history, broadcast commands and session logs are draggable panes that dock beside any pane or in another tab

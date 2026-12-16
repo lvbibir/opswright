@@ -111,7 +111,7 @@ func (t *Terminal) SetOutputEncoding(selected OutputEncoding) error {
 
 // ResetOutputStream starts a new program stream, retaining the screen and
 // encoding selection. Unfinished characters become visible replacements;
-// unfinished control sequences are discarded.
+// unfinished control sequences and OSC 133 command state are discarded.
 func (t *Terminal) ResetOutputStream() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
@@ -120,6 +120,7 @@ func (t *Terminal) ResetOutputStream() {
 	t.osc = t.osc[:0]
 	t.osc52, t.oscScan = false, osc52Scan{}
 	t.onlyOSC = false
+	t.cmdRunning = false
 	t.resetDCS()
 }
 

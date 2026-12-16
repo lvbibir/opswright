@@ -69,7 +69,12 @@ type hostForm struct {
 	// transfers lets the host's terminals take ZMODEM and trzsz
 	// transfers (not Host.TransfersOff)
 	transfers bool
-	err       string
+	// antiIdleIdx is the host's anti-idle choice, in hostAntiIdleModes;
+	// antiIdleSecs and antiIdleSend its interval and input as typed, ""
+	// the setting's.
+	antiIdleIdx                int
+	antiIdleSecs, antiIdleSend string
+	err                        string
 	// promote is the temporary host being saved, whose panes then show
 	// the new host
 	promote string
@@ -159,6 +164,7 @@ func (a *App) openEditor(h *assets.Host) {
 		}
 		f.term = h.Term
 		f.termCustom = h.Term != "" && !slices.Contains(termPresets, h.Term)
+		f.loadAntiIdle(*h)
 	}
 	f.secret.isNew = true
 	if h != nil {
@@ -279,6 +285,10 @@ func (a *App) SaveForm(m locales.Messages) bool {
 	}
 	h.FileProtocol = fileProtocols[f.fileProtoIdx]
 	h.TransfersOff = !f.transfers
+	if msg := f.applyAntiIdle(m, &h); msg != "" {
+		f.err = msg
+		return false
+	}
 	if h.SSH() {
 		if err := assets.ValidateStartup(f.startup); err != nil {
 			f.err = fieldError(m, err)
@@ -315,6 +325,11 @@ func (a *App) SaveForm(m locales.Messages) bool {
 	}
 	if f.promote != "" {
 		a.promote(f.promote, h)
+	}
+	for _, c := range a.conns {
+		if c.host.ID == h.ID {
+			a.applyIdleSend(c)
+		}
 	}
 	a.selected = h.ID
 	a.form, a.editing = nil, false
@@ -452,8 +467,12 @@ func (a *App) editorView(c *ui.Context, m locales.Messages) {
 							fileProtocolField(c, m, tok, f)
 							a.terminalSuField(c, m, tok, f)
 							a.startupField(c, m, tok, f)
+							a.antiIdleField(c, m, tok, f)
 						} else {
 							a.streamTermFields(c, m, tok, f)
+							if proto == assets.ProtoTelnet {
+								a.antiIdleField(c, m, tok, f)
+							}
 						}
 						encodingField(c, m, tok, f)
 						if f.protocol() != assets.ProtoSerial {

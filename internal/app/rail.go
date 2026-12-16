@@ -746,6 +746,7 @@ func (a *App) hostPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 	a.panelCard(c, tok, "hostinfo", icons.Proxy, tok.TintAt(7), m.ConnectionSection(), "", func() {
 		if !h.SSH() {
 			a.streamFacts(c, m, tok, h, proxy, panes, or)
+			a.antiIdleFact(c, m, tok, h)
 			return
 		}
 		facts(c, tok, "",
@@ -760,5 +761,6 @@ func (a *App) hostPanel(c *ui.Context, m locales.Messages, tok theme.Tokens) {
 			ui.Text(c, m.Gateway()).FontSize(theme.Caption).TextColor(tok.TextMuted)
 			ui.Text(c, jump).FontSize(theme.Footnote)
 		})
+		a.antiIdleFact(c, m, tok, h)
 	})
 }

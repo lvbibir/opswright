@@ -47,6 +47,9 @@ func Typeable(s string) bool {
 	return true
 }
 
+// promptMarks are the runes a shell prompt ends with.
+const promptMarks = "$#%>❯➜»λ"
+
 // LooksLikePrompt reports text that ends as a shell's prompt does, in $,
 // #, %, > or one of the arrows themes draw, a space or none after it: for
 // a terminal whose shell gives no other sign of reading a line. The
@@ -57,7 +60,32 @@ func LooksLikePrompt(prompt string) bool {
 		return false
 	}
 	r, _ := utf8.DecodeLastRuneInString(p)
-	return strings.ContainsRune("$#%>❯➜»λ", r)
+	return strings.ContainsRune(promptMarks, r)
+}
+
+// LooksLikeEmptyPrompt reports text that is a shell's prompt with nothing
+// typed on it. A typed command can end in a prompt mark too ("echo $",
+// "cat >"); an earlier prompt mark followed by text gives that away.
+// A bare ">" is a continuation prompt, not an idle one.
+func LooksLikeEmptyPrompt(line string) bool {
+	line = strings.TrimRight(line, " ")
+	if line == ">" || !LooksLikePrompt(line) {
+		return false
+	}
+	last := 0
+	for i := range line {
+		last = i
+	}
+	for i, r := range line[:last] {
+		if !strings.ContainsRune(promptMarks, r) {
+			continue
+		}
+		rest := line[i+utf8.RuneLen(r) : last]
+		if strings.HasPrefix(rest, " ") && strings.TrimSpace(rest) != "" {
+			return false
+		}
+	}
+	return true
 }
 
 // Arg is the word being typed at the end of a command line, as a shell

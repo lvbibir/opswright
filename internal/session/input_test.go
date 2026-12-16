@@ -191,3 +191,24 @@ func TestSendDoesNotWait(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestLastInputAfterWrite: user input updates LastInput once it is written,
+// and anti-idle input does not join input still waiting on a stalled write.
+func TestLastInputAfterWrite(t *testing.T) {
+	gate := &gatedInput{entered: make(chan struct{}), release: make(chan struct{})}
+	s := New(Config{}, Options{}, 80, 24)
+	s.stdin = &serializedInput{WriteCloser: gate, inAt: &s.inAt}
+	s.status.State = Connected
+	if err := s.Send([]byte("ls\r")); err != nil {
+		t.Fatal(err)
+	}
+	<-gate.entered
+	if !s.LastInput().IsZero() {
+		t.Fatalf("last input set before write: %v", s.LastInput())
+	}
+	if err := s.stdin.sendIdle([]byte("\r")); !errors.Is(err, ErrInputBusy) {
+		t.Fatalf("idle input during stalled write: %v", err)
+	}
+	close(gate.release)
+	waitFor(t, "last input", func() bool { return !s.LastInput().IsZero() })
+}

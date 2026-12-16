@@ -52,6 +52,21 @@ func TestLooksLikePrompt(t *testing.T) {
 	}
 }
 
+// TestLooksLikeEmptyPrompt: a prompt with nothing typed is empty, while a
+// line that only ends in a prompt mark, or a continuation prompt, is not.
+func TestLooksLikeEmptyPrompt(t *testing.T) {
+	for _, p := range []string{"user@web:~$ ", "[root@db /]# ", "host% ", "PS C:\\> ", "C:\\>", "~/src ❯ ", "$ "} {
+		if !LooksLikeEmptyPrompt(p) {
+			t.Errorf("%q is an empty prompt", p)
+		}
+	}
+	for _, p := range []string{"$ echo $", "$ echo 100%", "$ cat >", "user@host:~# echo $", "root@db /# cat >", "> ", ">>> ", "Password: "} {
+		if LooksLikeEmptyPrompt(p) {
+			t.Errorf("%q is not an empty prompt", p)
+		}
+	}
+}
+
 // TestLast splits the line as a shell does, telling the word typed, the
 // command it is for and whether it is a path to complete.
 func TestLast(t *testing.T) {
