@@ -54,9 +54,18 @@ const shellKillWait = 3 * time.Second
 // so what is typed is not read back, no onlcr, so a newline is one byte,
 // noflsh, so the mark typed behind a command survives a Ctrl-C, no prompt
 // and nothing printed before a command, so nothing between answers is the
-// shell's own. bind and PS0 are bash's; a shell without them has neither
-// to quiet.
-const shellPreamble = `set +e 2>/dev/null; bind 'set enable-bracketed-paste off' 2>/dev/null; stty -echo -onlcr noflsh 2>/dev/null; PS0=; PS1=; PS2=; PROMPT_COMMAND=; unset PROMPT_COMMAND 2>/dev/null`
+// shell's own, and no history, so what the runner types (a monitor's
+// script among it) stays out of the account's history file. unset
+// HISTFILE is on a line of its own: a zsh with INC_APPEND_HISTORY adds a
+// line to its file when the line is entered, before anything on it runs,
+// so only this short first line can be kept; nothing after it is. set +o
+// history is bash's, guarded by BASH_VERSION (defaulted, so a shell with
+// nounset still expands it) because zsh aborts the whole line on an
+// unknown option; the ready mark is printed only once HISTFILE is unset,
+// so a dropped first line gets the preamble sent again. bind and PS0 are
+// bash's; a shell without them has neither to quiet.
+const shellPreamble = `unset HISTFILE 2>/dev/null
+set +e 2>/dev/null; [ -n "${BASH_VERSION:-}" ] && set +o history 2>/dev/null; bind 'set enable-bracketed-paste off' 2>/dev/null; stty -echo -onlcr noflsh 2>/dev/null; PS0=; PS1=; PS2=; PROMPT_COMMAND=; unset PROMPT_COMMAND 2>/dev/null`
 
 // NewShellRunner opens a shell on client, quiets it, and returns a runner
 // that types commands into it. The caller owns client: closing the runner
@@ -126,8 +135,10 @@ func (r *ShellRunner) read(out io.Reader) {
 func (r *ShellRunner) ready() error {
 	tag := newTag()
 	// The mark is written from a variable and bracketed, so that a shell
-	// echoing what is typed is never taken to have printed it.
-	line := shellPreamble + `; m=__` + tag + `__; printf '\n[%s]\n' "$m"`
+	// echoing what is typed is never taken to have printed it. It is
+	// printed only once HISTFILE is unset: a bastion that drops the first
+	// line of the preamble must not get an answer from the second.
+	line := shellPreamble + `; [ -z "${HISTFILE+x}" ] && { m=__` + tag + `__; printf '\n[%s]\n' "$m"; }`
 	for i := 0; i < shellReadyTries; i++ {
 		if _, err := io.WriteString(r.in, line+"\n"); err != nil {
 			return err
