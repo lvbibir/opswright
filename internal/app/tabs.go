@@ -305,7 +305,9 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 		switch {
 		case on:
 			tabEdge(p, r, fill, tok.Line, j == 0 && !a.sidebarHidden())
-			tabTintBar(p, r, r.Y+2, tint, tinted)
+			tabAccentBar(p, r, tok.Accent)
+			// The user's color goes on under the accent bar.
+			tabTintBar(p, r, r.Y+tabBarHeight+2, tint, tinted)
 			return
 		case hovered[j]:
 			// Lit as a capsule round its contents, not joining the content.
@@ -330,7 +332,13 @@ func (a *App) tab(c *ui.Context, m locales.Messages, tok theme.Tokens, fill ui.C
 	chip.Children(func() {
 		switch {
 		case cn != nil && isTool(cn.kind):
-			softTile(c, kindIcon(cn.kind, false), tok.Accent, 20)
+			// Accent only on the active tab, so a tool tab is not taken
+			// for it.
+			col := tok.Accent
+			if !on && !hovered[j] {
+				col = tok.TextMuted
+			}
+			softTile(c, kindIcon(cn.kind, false), col, 20)
 		case cn != nil:
 			hostAvatar(c, tok, a.liveHost(cn.host), 20)
 		}
@@ -462,6 +470,30 @@ func tabEdge(p *ui.Painter, r ui.Rect, fill, line ui.Color, flush bool) {
 	}
 	edge.LineTo(rt-R, top+0.5).QuadTo(rt-0.5, top+0.5, rt-0.5, top+R).LineTo(rt-0.5, b-F).QuadTo(rt-0.5, b-0.5, rt+F, b-0.5)
 	p.StrokePath(&edge, 1, line)
+}
+
+// tabBody is the outline of a tab's rounded-top body in r.
+func tabBody(r ui.Rect) ui.Path {
+	const R = tabRadius
+	l, rt, top, b := r.X, r.X+r.W, r.Y, r.Y+r.H
+	var body ui.Path
+	body.MoveTo(l, b).LineTo(l, top+R).QuadTo(l, top, l+R, top).
+		LineTo(rt-R, top).QuadTo(rt, top, rt, top+R).LineTo(rt, b).Close()
+	return body
+}
+
+// tabBarHeight is the thickness of the accent bar across the active
+// tab's top.
+const tabBarHeight = 2
+
+// tabAccentBar draws the accent bar across the top of the active tab in
+// r, its ends following the tab's rounded corners, so the active tab
+// stands out from the rest at a glance.
+func tabAccentBar(p *ui.Painter, r ui.Rect, accent ui.Color) {
+	body := tabBody(r)
+	p.ClipPath(&body, func() {
+		p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W, H: tabBarHeight}, accent, 0)
+	})
 }
 
 // tabTintBar draws the bar of a tab of the user's color (SetTabColor)
