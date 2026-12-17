@@ -6018,6 +6018,16 @@ func (msgs Messages) AskAI() string {
 	return Catalog.Format(msgs.locale, "askAI", nil)
 }
 
+// ElevateManual says "Manual su - elevation"
+// in the language the app shows.
+func ElevateManual() string { return In(i18n.Locale()).ElevateManual() }
+
+// ElevateManual says "Manual su - elevation"
+// in the language of msgs.
+func (msgs Messages) ElevateManual() string {
+	return Catalog.Format(msgs.locale, "elevateManual", nil)
+}
+
 // StopAI says "Stop"
 // in the language the app shows.
 func StopAI() string { return In(i18n.Locale()).StopAI() }

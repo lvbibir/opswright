@@ -732,6 +732,7 @@ func (a *App) termEntries(t *layout.Tab, n *layout.Node, cn *conn, tv *termView,
 			a.OpenAI(cn.host.ID, openAt{pane: n.ID, edge: layout.Bottom}, cn.id)
 		})},
 		{Icon: icons.Robot, Label: m.AskAI(), Disabled: sel == "" || noAI, Do: func() { a.AskAI(cn, sel) }},
+		{Icon: icons.Key, Label: m.ElevateManual(), Disabled: !remoteOnly(cn) || cn.host.User == "root" || cn.s == nil || cn.s.Status().State != session.Connected || cn.s.Elevating(), Do: func() { a.manualElevate(cn) }},
 		menuSep,
 		a.bound(actClosePane, menuEntry{Icon: icons.Close, Label: m.ClosePane(), Do: func() { a.closeSoon(cn.id) }}),
 	}...)

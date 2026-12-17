@@ -44,6 +44,9 @@ type serializedInput struct {
 	// queued; drain updates inAt once that input is written.
 	inAt    *atomic.Int64
 	userSeq uint64
+	// onUser, when set, hears that the user sent or wrote input: a manual
+	// elevation stops waiting for su's prompt when the user takes over.
+	onUser func()
 }
 
 // entered counts p when it holds an Enter: a command run, maybe a cd.
@@ -72,7 +75,12 @@ func (s *Session) LastInput() time.Time {
 // send queues p behind the input still being written, in order, and
 // returns at once, so a stalled connection never holds up the UI thread.
 // It refuses input while a whole write (Write) is in progress.
-func (w *serializedInput) send(p []byte) error { return w.enqueue(p, inputUser) }
+func (w *serializedInput) send(p []byte) error {
+	if len(p) > 0 && w.onUser != nil {
+		w.onUser()
+	}
+	return w.enqueue(p, inputUser)
+}
 
 // sendInternal queues automatic session input (such as enterShell)
 // without counting it as the user's input.
@@ -146,6 +154,9 @@ func (w *serializedInput) drain() {
 }
 
 func (w *serializedInput) Write(p []byte) (int, error) {
+	if len(p) > 0 && w.onUser != nil {
+		w.onUser()
+	}
 	if !w.mu.TryLock() {
 		return 0, ErrInputBusy
 	}

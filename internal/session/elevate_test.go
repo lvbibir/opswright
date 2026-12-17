@@ -85,7 +85,7 @@ func TestElevateAsksOnce(t *testing.T) {
 	in := &serializedInput{WriteCloser: sb}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }})
 	close(a.matched)
-	if !(&Session{}).elevate(context.Background(), in, a) {
+	if !(&Session{}).elevate(context.Background(), in, a, &shellElevation{}) {
 		t.Fatal("nothing may be typed after the password was answered")
 	}
 	want := "su -\rs3cret\r"
@@ -106,7 +106,7 @@ func TestElevateWithoutAPrompt(t *testing.T) {
 	var reasons reasonLog
 	sb := &syncBuf{}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }, Failed: reasons.add})
-	if (&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a) {
+	if (&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a, &shellElevation{}) {
 		t.Fatal("the shell may go on behind su")
 	}
 	if got := reasons.all(); len(got) != 1 || got[0] != "timeout" {
@@ -123,7 +123,7 @@ func TestElevateWithoutAPassword(t *testing.T) {
 	var reasons reasonLog
 	sb := &syncBuf{}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return nil }, Failed: reasons.add})
-	if !(&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a) {
+	if !(&Session{}).elevate(context.Background(), &serializedInput{WriteCloser: sb}, a, &shellElevation{}) {
 		t.Fatal("the shell may not go on when nothing was typed")
 	}
 	if got := reasons.all(); len(got) != 1 || got[0] != "password" {
@@ -144,7 +144,7 @@ func TestElevateCancelled(t *testing.T) {
 	sb := &syncBuf{}
 	a := newElevateAsk(&Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }})
 	cancel()
-	if (&Session{}).elevate(ctx, &serializedInput{WriteCloser: sb}, a) {
+	if (&Session{}).elevate(ctx, &serializedInput{WriteCloser: sb}, a, &shellElevation{}) {
 		t.Fatal("the shell may go on behind a su that was left asking")
 	}
 	if strings.Contains(sb.String(), "s3cret") {
@@ -203,6 +203,123 @@ func TestElevateProbe(t *testing.T) {
 			}
 		})
 	}
+}
+
+// TestManualElevate: the menu's manual elevation types su - and answers
+// its prompt; after the automatic elevation timed out it answers the
+// prompt already waiting instead of typing su - again, which su would
+// take as the password.
+func TestManualElevate(t *testing.T) {
+	t.Run("fresh shell", func(t *testing.T) {
+		srv := server(t)
+		srv.Shell = suShell("s3cret", &fakeProbe{}, "su")
+		s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()}, Options{}, 80, 24)
+		defer s.Close()
+		s.Start()
+		waitState(t, s, Connected)
+		e := &Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }}
+		if err := s.ManualElevate(e); err != nil {
+			t.Fatalf("ManualElevate: %v", err)
+		}
+		waitText(t, s, "root#")
+		waitFor(t, "the elevation to end", func() bool { return !s.Elevating() })
+		if text := s.Term.ScreenText(); strings.Contains(text, "Authentication failure") {
+			t.Fatalf("wrong password typed:\n%s", text)
+		}
+	})
+
+	t.Run("after automatic timeout", func(t *testing.T) {
+		old := elevateWait
+		elevateWait = 40 * time.Millisecond
+		defer func() { elevateWait = old }()
+		srv := server(t)
+		srv.Shell = suShell("s3cret", &fakeProbe{}, "su")
+		var reasons reasonLog
+		s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()},
+			Options{Elevate: func() *Elevate {
+				return &Elevate{Command: "su -", Prompt: "Never: ", Password: func() []byte { return []byte("s3cret") }, Failed: reasons.add}
+			}}, 80, 24)
+		defer s.Close()
+		s.Start()
+		waitState(t, s, Connected)
+		waitFor(t, "the automatic timeout", func() bool { return len(reasons.all()) > 0 })
+		waitFor(t, "the automatic elevation to end", func() bool { return !s.Elevating() })
+		waitFor(t, "su waiting for its password", func() bool { return strings.Contains(s.Term.ScreenText(), "Password:") })
+		e := &Elevate{Command: "su -", Prompt: "Password: ", Password: func() []byte { return []byte("s3cret") }}
+		if err := s.ManualElevate(e); err != nil {
+			t.Fatalf("ManualElevate: %v", err)
+		}
+		waitText(t, s, "root#")
+		waitFor(t, "the elevation to end", func() bool { return !s.Elevating() })
+		if text := s.Term.ScreenText(); strings.Contains(text, "Authentication failure") {
+			t.Fatalf("su - was typed again as the password:\n%s", text)
+		}
+	})
+
+	t.Run("without password", func(t *testing.T) {
+		srv := server(t)
+		srv.Shell = suShell("s3cret", &fakeProbe{}, "su")
+		s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()}, Options{}, 80, 24)
+		defer s.Close()
+		s.Start()
+		waitState(t, s, Connected)
+		e := &Elevate{Command: "su -"}
+		if err := s.ManualElevate(e); err != nil {
+			t.Fatalf("ManualElevate: %v", err)
+		}
+		waitFor(t, "su waiting for its password", func() bool { return strings.Contains(s.Term.ScreenText(), "Password:") })
+		if err := s.ManualElevate(e); err != nil {
+			t.Fatalf("ManualElevate again: %v", err)
+		}
+		if err := s.Send([]byte("s3cret\r")); err != nil {
+			t.Fatalf("Send: %v", err)
+		}
+		waitText(t, s, "root#")
+		if text := s.Term.ScreenText(); strings.Contains(text, "Authentication failure") {
+			t.Fatalf("su - was typed again as the password:\n%s", text)
+		}
+	})
+
+	t.Run("already root", func(t *testing.T) {
+		fg := &fakeProbe{}
+		fg.set(0, 0, "bash")
+		srv := server(t)
+		srv.Exec = fg.exec
+		srv.Shell = suShell("s3cret", fg, "su")
+		s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()}, Options{}, 80, 24)
+		defer s.Close()
+		s.Start()
+		waitState(t, s, Connected)
+		e := &Elevate{Command: "su -", Prompt: "Password: ", Probe: true, Password: func() []byte { return []byte("s3cret") }}
+		if err := s.ManualElevate(e); err != nil {
+			t.Fatalf("ManualElevate: %v", err)
+		}
+		waitFor(t, "the elevation to end", func() bool { return !s.Elevating() })
+		if text := s.Term.ScreenText(); strings.Contains(text, "Password:") || strings.Contains(text, "su -") {
+			t.Fatalf("typed into a root shell:\n%s", text)
+		}
+	})
+
+	t.Run("user cancels wait", func(t *testing.T) {
+		srv := server(t)
+		srv.Shell = suShell("s3cret", &fakeProbe{}, "su")
+		s := New(Config{Addr: srv.Addr, User: "demo", Credentials: password("secret"), HostKey: trusted(t, srv).Callback()}, Options{}, 80, 24)
+		defer s.Close()
+		s.Start()
+		waitState(t, s, Connected)
+		e := &Elevate{Command: "su -", Prompt: "Never: ", Password: func() []byte { return []byte("s3cret") }}
+		if err := s.ManualElevate(e); err != nil {
+			t.Fatalf("ManualElevate: %v", err)
+		}
+		waitFor(t, "su waiting for its password", func() bool { return strings.Contains(s.Term.ScreenText(), "Password:") })
+		if err := s.Send([]byte{3}); err != nil {
+			t.Fatalf("Send: %v", err)
+		}
+		waitFor(t, "the elevation to end", func() bool { return !s.Elevating() })
+		if text := s.Term.ScreenText(); strings.Contains(text, "root#") {
+			t.Fatalf("elevated after the user took over:\n%s", text)
+		}
+	})
 }
 
 // TestElevateFailureTypesNothingBehindIt: a su whose prompt never comes

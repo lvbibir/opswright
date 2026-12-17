@@ -155,6 +155,11 @@ type Session struct {
 	tagged bool
 	// enters counts the input holding an Enter (Enters).
 	enters atomic.Uint64
+	// shellCtx is cancelled when the current shell ends; shellCancel
+	// cancels it. elevation is the current shell's su state. Under mu.
+	shellCtx    context.Context
+	shellCancel context.CancelFunc
+	elevation   *shellElevation
 	// inAt is when user-initiated input last went to the shell, in Unix
 	// nanoseconds, 0 before any (LastInput).
 	inAt atomic.Int64
@@ -373,11 +378,14 @@ func (s *Session) Close() {
 		return
 	}
 	s.closed = true
-	cancel, shell, stream := s.cancel, s.shell, s.stream
+	cancel, shellCancel, shell, stream := s.cancel, s.shellCancel, s.shell, s.stream
 	s.status.State = Closed
 	s.mu.Unlock()
 	if cancel != nil {
 		cancel()
+	}
+	if shellCancel != nil {
+		shellCancel()
 	}
 	if shell != nil {
 		// Only this session's channel: the connection may serve others.
@@ -581,19 +589,24 @@ func (s *Session) connect(ctx context.Context) error {
 		release()
 		return err
 	}
+	shellCtx, shellCancel := context.WithCancel(ctx)
+	in := &serializedInput{WriteCloser: stdin, enters: &s.enters, inAt: &s.inAt, onUser: s.noteUserInput}
+	elev := &shellElevation{}
 	s.mu.Lock()
 	if s.closed {
 		s.mu.Unlock()
+		shellCancel()
 		shell.Close()
 		release()
 		return context.Canceled
 	}
-	s.client, s.release, s.shell, s.stdin, s.tagged = client, release, shell, &serializedInput{WriteCloser: stdin, enters: &s.enters, inAt: &s.inAt}, tagged
+	s.client, s.release, s.shell, s.stdin, s.tagged = client, release, shell, in, tagged
+	s.shellCtx, s.shellCancel, s.elevation = shellCtx, shellCancel, elev
 	s.status.State, s.status.Err, s.status.Attempt = Connected, nil, 0
 	s.status.Connects++
 	s.mu.Unlock()
 	if s.opts.Dir != "" || s.opts.Start != nil || elevate != nil {
-		go s.enterShell(ctx, client, shell, elevate, time.Now())
+		go s.enterShell(shellCtx, client, shell, elevate, elev, time.Now())
 	}
 	s.changed()
 	return nil
@@ -718,13 +731,13 @@ const (
 // echo it twice. It gives up when shell is gone, and when the elevation
 // says nothing more may be typed: su may still be waiting for its
 // password, which the cd and the start command would be taken as.
-func (s *Session) enterShell(ctx context.Context, client *ssh.Client, shell *ssh.Session, elevate *elevateAsk, start time.Time) {
+func (s *Session) enterShell(ctx context.Context, client *ssh.Client, shell *ssh.Session, elevate *elevateAsk, elev *shellElevation, start time.Time) {
 	in, ok := s.shellQuiet(shell, start)
 	if !ok {
 		return
 	}
 	if elevate != nil {
-		if !s.elevate(ctx, in, elevate) {
+		if !s.elevate(ctx, in, elevate, elev) {
 			return // su may still be waiting for its password
 		}
 		if in, ok = s.shellQuiet(shell, time.Now()); !ok {
@@ -844,10 +857,14 @@ func (s *Session) serve(ctx context.Context) error {
 		shell.Close()
 	}
 	s.mu.Lock()
-	release, sh := s.release, s.cwdSh
+	release, sh, cancel := s.release, s.cwdSh, s.shellCancel
 	s.client, s.release, s.shell, s.stdin = nil, nil, nil, nil
+	s.shellCtx, s.shellCancel, s.elevation = nil, nil, nil
 	s.cwdSh, s.noCwdSh = nil, nil
 	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 	if sh != nil {
 		sh.close()
 	}

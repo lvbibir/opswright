@@ -592,6 +592,7 @@
   "openAIRight": "在右侧打开 AI",
   "openAIBelow": "在下方打开 AI",
   "askAI": "询问 AI",
+  "elevateManual": "手动 su - 提权",
   "stopAI": "停止",
   "stopAllAI": "停止全部 AI",
   "aiPane": "AI · {host}",

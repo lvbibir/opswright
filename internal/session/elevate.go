@@ -2,6 +2,7 @@ package session
 
 import (
 	"context"
+	"errors"
 	"strconv"
 	"strings"
 	"sync"
@@ -126,13 +127,219 @@ func (e *Elevate) failed(reason string) {
 	}
 }
 
+// shellElevation is one shell's elevation state. A new shell gets a new
+// one, so an old wait cannot hold or change the new shell. Its fields are
+// under Session.mu.
+type shellElevation struct {
+	busy    bool
+	pending bool
+	cancel  context.CancelFunc
+}
+
+// reserveElevation starts an elevation for elev, or reports that one is
+// already under way on its shell.
+func (s *Session) reserveElevation(elev *shellElevation) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if elev.busy {
+		return false
+	}
+	elev.busy = true
+	return true
+}
+
+// releaseElevation ends elev's elevation.
+func (s *Session) releaseElevation(elev *shellElevation) {
+	s.mu.Lock()
+	elev.busy = false
+	elev.cancel = nil
+	s.mu.Unlock()
+}
+
+// setSuPending records whether an elevation command was typed into the
+// shell and its password prompt is still to be answered.
+func (s *Session) setSuPending(elev *shellElevation, pending bool) {
+	s.mu.Lock()
+	elev.pending = pending
+	s.mu.Unlock()
+}
+
+// Elevating reports whether an elevation, automatic or manual, is under
+// way on the current shell.
+func (s *Session) Elevating() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.elevation != nil && s.elevation.busy
+}
+
+// noteUserInput lets the user take over from a manual elevation: typed
+// input cancels its wait and clears a pending su command.
+func (s *Session) noteUserInput() {
+	s.mu.Lock()
+	var cancel context.CancelFunc
+	if e := s.elevation; e != nil {
+		e.pending = false
+		cancel = e.cancel
+	}
+	s.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+// ManualElevate runs su - in the current shell at the user's request from
+// the terminal menu. With a saved password the prompt is waited for with
+// no timeout, since the user is there to see how long the server takes,
+// and answered once it appears; a prompt already on screen is answered at
+// once, for a su the automatic elevation typed before timing out. Without
+// a password, su - is typed once and the user answers it, and a su already
+// waiting for a password is left alone. The wait runs on a goroutine of its
+// own; a typed key cancels it.
+func (s *Session) ManualElevate(e *Elevate) error {
+	if e == nil || e.Command == "" {
+		return errors.New("session: no elevation command")
+	}
+	s.mu.Lock()
+	elev, in := s.elevation, s.stdin
+	if s.status.State != Connected || elev == nil || in == nil {
+		s.mu.Unlock()
+		return errors.New("session: not connected")
+	}
+	if elev.busy {
+		s.mu.Unlock()
+		return ErrElevateBusy
+	}
+	elev.busy = true
+	pending, baseCtx := elev.pending, s.shellCtx
+	s.mu.Unlock()
+	pass := []byte(nil)
+	if e.Password != nil {
+		pass = e.Password()
+	}
+	if len(pass) == 0 {
+		if !pending {
+			if err := in.sendInternal([]byte(e.Command + "\r")); err != nil {
+				s.releaseElevation(elev)
+				return err
+			}
+			s.setSuPending(elev, true)
+		}
+		s.releaseElevation(elev)
+		return nil
+	}
+	ctx, cancel := context.WithCancel(baseCtx)
+	s.mu.Lock()
+	elev.cancel = cancel
+	s.mu.Unlock()
+	go s.manualElevate(ctx, e, in, elev, pass, pending)
+	return nil
+}
+
+// manualElevate is ManualElevate's wait, on its own goroutine.
+func (s *Session) manualElevate(ctx context.Context, e *Elevate, in *serializedInput, elev *shellElevation, pass []byte, pending bool) {
+	defer s.releaseElevation(elev)
+	defer clear(pass)
+	a := newElevateAsk(e)
+	// The watcher goes in before the command or the screen is read, so
+	// the prompt cannot fall between them.
+	stop := s.Watch(a.feed)
+	defer stop()
+	matched := func() bool {
+		select {
+		case <-a.matched:
+			return true
+		default:
+			return false
+		}
+	}
+	halt := func() {
+		a.stop()
+		s.setSuPending(elev, false)
+	}
+	if pending {
+		// The automatic elevation typed su - and timed out: its prompt
+		// may be on screen already, or still to come. Do not type su -
+		// again, which su would take as the password.
+		if screen := s.Term.ScreenText(); suPromptMatch(screen, e.Prompt) {
+			a.feed([]byte(screen))
+		}
+	} else {
+		if a.probe {
+			switch fg, err := s.probeForeground(ctx); {
+			case err != nil:
+				if ctx.Err() != nil {
+					halt()
+					return
+				}
+				a.probe = false
+			case fg.LoginUID == 0:
+				a.stop()
+				return // already root: nothing was typed
+			}
+		}
+		if err := in.sendInternal([]byte(e.Command + "\r")); err != nil {
+			a.stop()
+			return
+		}
+		s.setSuPending(elev, true)
+	}
+	if !matched() {
+		select {
+		case <-a.matched:
+		case <-ctx.Done():
+			halt()
+			return
+		}
+	}
+	if ctx.Err() != nil {
+		halt()
+		return
+	}
+	// The prompt must be the program's own, not one that happens to end
+	// the same way: a password typed at a shell prompt is echoed, and
+	// what a terminal echoes is logged.
+	if a.probe {
+		switch fg, err := s.probeForeground(ctx); {
+		case err != nil:
+			if ctx.Err() != nil {
+				halt()
+				return
+			}
+			a.probe = false
+		case !strings.Contains(fg.Comm, elevateProgram):
+			halt()
+			e.failed("not-su")
+			return
+		}
+	}
+	if ctx.Err() != nil {
+		halt()
+		return
+	}
+	answer := append(append([]byte(nil), pass...), '\r')
+	in.answer(answer)
+	clear(answer)
+	a.stop()
+	s.setSuPending(elev, false)
+	// It was typed once, and it is never typed again: when the server
+	// cannot be read, whether it worked is the terminal's to show.
+	if a.probe && !s.awaitRoot(ctx) && ctx.Err() == nil {
+		e.failed("refused")
+	}
+}
+
 // elevate types e's command into the shell in and answers its password
 // prompt once, saying through Failed why it could not. It runs on
 // enterShell's goroutine, so it may wait. It reports whether anything may
 // still be typed into the shell: false once the command was typed and the
 // shell is not known to be root's, since the program may still be waiting
 // for its password and would take what follows as one.
-func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAsk) bool {
+func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAsk, elev *shellElevation) bool {
+	if !s.reserveElevation(elev) {
+		a.stop()
+		return false
+	}
+	defer s.releaseElevation(elev)
 	e := a.e
 	pass := []byte(nil)
 	if e.Password != nil {
@@ -159,14 +366,18 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 		a.stop()
 		return true // nothing was typed
 	}
+	s.setSuPending(elev, true)
 	select {
 	case <-a.matched:
 	case <-time.After(elevateWait):
 		a.stop()
-		e.failed("timeout")
+		if ctx.Err() == nil {
+			e.failed("timeout")
+		}
 		return false
 	case <-ctx.Done():
 		a.stop()
+		s.setSuPending(elev, false)
 		return false
 	}
 	// The prompt must be the program's own, not one that happens to end
@@ -178,6 +389,7 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 			a.probe = false
 		case !strings.Contains(fg.Comm, elevateProgram):
 			a.stop()
+			s.setSuPending(elev, false)
 			e.failed("not-su")
 			return false
 		}
@@ -186,6 +398,7 @@ func (s *Session) elevate(ctx context.Context, in *serializedInput, a *elevateAs
 	in.answer(answer)
 	clear(answer)
 	a.stop()
+	s.setSuPending(elev, false)
 	// It was typed once, and it is never typed again: when the server
 	// cannot be read, whether it worked is the terminal's to show.
 	if a.probe && !s.awaitRoot(ctx) {
@@ -253,6 +466,11 @@ func parseFg(out string) (termFg, error) {
 // and what it runs in the foreground, through the same probe shell as
 // ProbeUser. It reads Linux's /proc, so it fails on other servers.
 func (s *Session) probeForeground(ctx context.Context) (termFg, error) {
+	if _, ok := ctx.Deadline(); !ok {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, elevateAuth)
+		defer cancel()
+	}
 	out, found, err := s.probeShell(ctx, fgBody)
 	if err != nil {
 		return termFg{}, err

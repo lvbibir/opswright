@@ -21,6 +21,10 @@ var ErrElevateNoPrompt = errors.New("session: su's password prompt did not appea
 // refused the password, or answered its own prompt some other way.
 var ErrElevateRefused = errors.New("session: su did not make the shell root")
 
+// ErrElevateBusy reports that an elevation is already under way on the
+// session, so a manual one was not started.
+var ErrElevateBusy = errors.New("session: elevation already in progress")
+
 // Root makes the runner's shell root: it types cmd (e.g. "su -") into the
 // shell, answers the password prompt with password once, quiets the root
 // shell again, and checks with id that the shell really runs as root.

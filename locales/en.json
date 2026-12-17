@@ -592,6 +592,7 @@
   "openAIRight": "Open AI to the Right",
   "openAIBelow": "Open AI Below",
   "askAI": "Ask AI",
+  "elevateManual": "Manual su - elevation",
   "stopAI": "Stop",
   "stopAllAI": "Stop All AI",
   "aiPane": "AI · {host}",

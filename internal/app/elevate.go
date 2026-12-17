@@ -73,6 +73,20 @@ func elevateReason(m locales.Messages, reason string) string {
 	return m.ElevateRefused()
 }
 
+// manualElevate runs su - in cn's terminal when the user asks for it from
+// the menu. The host's saved su password answers the prompt when it comes,
+// with no timeout; without one only su - is typed, once.
+func (a *App) manualElevate(cn *conn) {
+	if cn == nil || cn.s == nil {
+		return
+	}
+	e := a.elevateOptions(cn.host)
+	if e == nil {
+		e = &session.Elevate{Command: elevateCommand}
+	}
+	_ = cn.s.ManualElevate(e)
+}
+
 // The errors an agent reads when it asks to run as root and cannot. They
 // go to the agent's own words, not the interface's: the agent, not the
 // user, is who acts on them, so they are not localized.
