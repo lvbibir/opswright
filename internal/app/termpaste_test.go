@@ -101,3 +101,34 @@ func TestWindowsTerminalClipboardShortcuts(t *testing.T) {
 		})
 	}
 }
+
+// TestTerminalCtrlInsert: Ctrl+Insert copies a selection and sends
+// nothing; without one it reaches the program as xterm encodes it.
+func TestTerminalCtrlInsert(t *testing.T) {
+	const selected = "remote output"
+	for _, tc := range []struct {
+		name          string
+		selection     bool
+		clipboard     string
+		wantClipboard string
+		wantInput     string
+	}{
+		{"copies selection", true, "before", selected, ""},
+		{"reaches program without selection", false, "before", "before", "\x1b[2;5~"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var sent []byte
+			term := vt.New(20, 4)
+			term.Write([]byte(selected))
+			tv := newTermView(recordTarget{term: term, out: &sent}, 13)
+			tv.selected, tv.selB = tc.selection, vt.Pos{Col: len(selected) - 1}
+			cb := &keptClipboard{text: tc.clipboard}
+			if !tv.input(ui.InputEvent{Kind: ui.InputKeyDown, Key: ui.KeyInsert, Mods: ui.Ctrl}, cb) {
+				t.Fatal("terminal did not handle Ctrl+Insert")
+			}
+			if cb.text != tc.wantClipboard || string(sent) != tc.wantInput {
+				t.Errorf("clipboard %q, sent %q; want clipboard %q, sent %q", cb.text, sent, tc.wantClipboard, tc.wantInput)
+			}
+		})
+	}
+}

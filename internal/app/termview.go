@@ -1020,6 +1020,15 @@ func (v *termView) input(ev ui.InputEvent, cb clipboard) bool {
 				return true
 			}
 		}
+		// Ctrl+Insert copies a selection, as Shift+Insert pastes: the
+		// Windows copy key, which tools that read a selection also press.
+		// Without a selection it goes to the program, as xterm sends it.
+		if mods == ui.Ctrl && ev.Key == ui.KeyInsert && v.selected {
+			if s := v.SelectedText(); s != "" {
+				cb.WriteClipboard(s)
+			}
+			return true
+		}
 		if mods == ui.Shift {
 			switch ev.Key {
 			case ui.KeyPageUp:
