@@ -17,21 +17,21 @@ Opswright 是 [SSHYard](https://github.com/Licoy/sshyard)（作者 [Licoy](https
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/terminal-ai-assistant.webp" alt="终端与 AI 助手" width="100%"><br>
+      <img src="assets/terminal-ai-assistant.webp" alt="终端与 AI 助手" width="100%"><br>
       终端与 AI 助手
     </td>
     <td width="50%" align="center">
-      <img src="docs/sftp-file-manager.webp" alt="SFTP 文件管理" width="100%"><br>
+      <img src="assets/sftp-file-manager.webp" alt="SFTP 文件管理" width="100%"><br>
       SFTP 文件管理
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/system-monitor.webp" alt="系统监控" width="100%"><br>
+      <img src="assets/system-monitor.webp" alt="系统监控" width="100%"><br>
       系统监控
     </td>
     <td width="50%" align="center">
-      <img src="docs/ai-assistant-settings.webp" alt="AI 助手设置" width="100%"><br>
+      <img src="assets/ai-assistant-settings.webp" alt="AI 助手设置" width="100%"><br>
       AI 助手设置
     </td>
   </tr>

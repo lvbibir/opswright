@@ -17,21 +17,21 @@ Opswright is a modified version of [SSHYard](https://github.com/Licoy/sshyard), 
 <table>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/terminal-ai-assistant.webp" alt="Terminal and AI assistant" width="100%"><br>
+      <img src="assets/terminal-ai-assistant.webp" alt="Terminal and AI assistant" width="100%"><br>
       Terminal and AI assistant
     </td>
     <td width="50%" align="center">
-      <img src="docs/sftp-file-manager.webp" alt="SFTP file manager" width="100%"><br>
+      <img src="assets/sftp-file-manager.webp" alt="SFTP file manager" width="100%"><br>
       SFTP file manager
     </td>
   </tr>
   <tr>
     <td width="50%" align="center">
-      <img src="docs/system-monitor.webp" alt="System monitor" width="100%"><br>
+      <img src="assets/system-monitor.webp" alt="System monitor" width="100%"><br>
       System monitor
     </td>
     <td width="50%" align="center">
-      <img src="docs/ai-assistant-settings.webp" alt="AI assistant settings" width="100%"><br>
+      <img src="assets/ai-assistant-settings.webp" alt="AI assistant settings" width="100%"><br>
       AI assistant settings
     </td>
   </tr>
