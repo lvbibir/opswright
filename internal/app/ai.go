@@ -727,6 +727,7 @@ func (a *App) onAIDone(id int, err error) {
 	}
 	saveOK := a.saveChat(c) == nil
 	if saveOK && steer != nil && steer.matches(c) {
+		a.focusReq = id
 		a.SendAI(id, steer.input)
 		return
 	}

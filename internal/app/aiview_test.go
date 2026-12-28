@@ -216,7 +216,7 @@ func TestAIPaneMarkdownAndSend(t *testing.T) {
 	}
 }
 
-func TestAIComposerEnterRedirectsAndKeepsTyping(t *testing.T) {
+func TestAIComposerSendNowRedirectsAndKeepsTyping(t *testing.T) {
 	a, tt := newTestApp(t)
 	h := savedHost(t, a, "web", "10.0.0.8")
 	consentHost(t, a, h.ID)
@@ -231,11 +231,11 @@ func TestAIComposerEnterRedirectsAndKeepsTyping(t *testing.T) {
 	waitFor(t, tt, "first turn", func() bool { return cn.ai.turn == 1 && cn.ai.running })
 
 	tt.Type("replacement instruction")
-	tt.Key(0, ui.KeyEnter)
+	mustClick(t, tt, "Send Now")
 	waitFor(t, tt, "replacement turn", func() bool { return cn.ai.turn == 2 && cn.ai.running })
 	last := cn.ai.items[len(cn.ai.items)-1]
 	if last.kind != "user" || last.text != "replacement instruction" {
-		t.Fatalf("Enter submitted the wrong draft: %+v", last)
+		t.Fatalf("Send Now submitted the wrong draft: %+v", last)
 	}
 	tt.Type("following draft")
 	tt.Frame()
