@@ -244,6 +244,9 @@ func (a *App) refreshHost(c *conn) {
 	}
 }
 
+// refreshMode resolves the pane's mode again. A turn running goes on: its
+// gate reads the mode for each action, and one waiting for an answer is
+// decided again under the new mode. A changed scope does stop the turn.
 func (a *App) refreshMode(c *conn) {
 	if c == nil || c.ai == nil {
 		return
@@ -257,8 +260,8 @@ func (a *App) refreshMode(c *conn) {
 	changed := c.ai.resolved != "" && c.ai.resolved != m
 	c.ai.resolved = m
 	c.ai.mu.Unlock()
-	if changed && c.ai.sess != nil {
-		a.invalidateAI(c)
+	if changed {
+		a.answerAI(c, policy.ModeChanged)
 	}
 }
 
@@ -981,7 +984,6 @@ func (a *App) setPaneMode(c *conn, mode string) {
 		a.openFull("pane", c.id)
 		return
 	}
-	a.invalidateAI(c)
 	c.ai.mode = mode
 	a.refreshMode(c)
 	a.saveLayout()
@@ -1007,9 +1009,6 @@ func (a *App) applyFull() {
 		s := a.settings
 		s.AIDefaultMode = "full"
 		_ = a.ApplySettings(s)
-		for _, c := range a.conns {
-			a.refreshMode(c)
-		}
 	}
 }
 
@@ -1029,6 +1028,11 @@ func (p aiPrompter) Ask(ctx context.Context, pr policy.Prompt) policy.Answer {
 		c := p.a.conns[p.conn.id]
 		if c != p.conn || c.ai != p.state || ctx.Err() != nil {
 			request.ch <- policy.Cancelled
+			return
+		}
+		if asked := pr.Decision.Mode; asked != "" && asked != p.a.modeOf(c) {
+			// The mode changed before the question got here.
+			request.ch <- policy.ModeChanged
 			return
 		}
 		c.ai.pending = request
@@ -1059,7 +1063,7 @@ func (a *App) answerAI(c *conn, ans policy.Answer) {
 	}
 }
 
-// invalidateAI cancels the current turn before applying new credentials or permissions
+// invalidateAI cancels the current turn before applying new credentials or a new scope
 // The session history stays in memory; the next turn gets a fresh gate and no old grants
 func (a *App) invalidateAI(c *conn) {
 	if c == nil || c.ai == nil {

@@ -854,13 +854,17 @@ func (a *App) ApplySettings(s settings.Settings) error {
 		}
 		all := old.AIReviewProvider != s.AIReviewProvider || old.AIReviewKind != s.AIReviewKind ||
 			old.AIReviewModel != s.AIReviewModel || old.AIReviewStrictness != s.AIReviewStrictness ||
-			old.AIRedact != s.AIRedact || old.AIDefaultMode != s.AIDefaultMode
+			old.AIRedact != s.AIRedact
 		if all || !reflect.DeepEqual(providerIn(old, c.ai.provider), providerIn(s, c.ai.provider)) || !reflect.DeepEqual(providerIn(old, old.AIReviewProvider), providerIn(s, s.AIReviewProvider)) {
 			a.invalidateAI(c)
 		} else if old.MaxToolCalls() != s.MaxToolCalls() {
 			// The built-in agent reads the limit as a turn starts or
 			// continues, so the turn running is left to finish.
 			c.ai.dirty = true
+		}
+		if old.AIDefaultMode != s.AIDefaultMode {
+			// A pane out of sight draws nothing that would refresh it.
+			a.refreshMode(c)
 		}
 	}
 	if s.Theme != old.Theme && a.p.SetTheme != nil {
