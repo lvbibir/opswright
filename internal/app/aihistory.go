@@ -163,6 +163,8 @@ func (a *App) withAISecrets(c *conn, after func()) {
 // left as it was saved.
 func (a *App) resetChat(c *conn) {
 	a.invalidateAI(c)
+	a.clearAIQueue(c, false)
+	c.ai.usage.reset()
 	c.ai.turn++
 	c.ai.running, c.ai.cancel, c.ai.paused = false, nil, false
 	c.ai.interrupting, c.ai.turnStart = false, 0

@@ -192,6 +192,7 @@ func (a *App) effortChip(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 			entry := menuEntry{Label: effortName(m, e), Checked: e == cur, Do: func() {
 				if e != cur {
 					a.revokeAISteer(cn)
+					a.clearAIQueue(cn, true)
 				}
 				cn.ai.effort = e
 				a.saveLayout()
@@ -241,6 +242,8 @@ func (a *App) chooseModel(cn *conn, p *settings.AIProvider, model string) {
 	current := a.paneProvider(cn)
 	if current == nil || current.ID != p.ID || paneModel(cn, current) != model {
 		a.revokeAISteer(cn)
+		cn.ai.usage.invalidateUsage()
+		a.clearAIQueue(cn, true)
 	}
 	if cn.ai.provider != p.ID && !(cn.ai.provider == "" && a.defaultProvider() == p.ID) {
 		a.invalidateAI(cn)
@@ -591,6 +594,7 @@ func (a *App) aiComposer(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 				ui.Text(c.Key("aiswitching"), m.AiSwitching()).FontSize(theme.Footnote).TextColor(tok.TextMuted).
 					Padding(0, theme.Space(2))
 			}
+			a.aiQueueControls(c, cn, tok, m)
 			ui.Row(c.Key("aitools")).FillWidth().Gap(theme.Space(1)).AlignItems(ui.Center).Children(func() {
 				a.modeChip(c, cn, tok, m, fit)
 				if (IconButton{Icon: icons.Attach, Label: m.AiAttach(), Size: Small, Disabled: steering || a.p.PickFiles == nil}).Clicked(c, "aiattachbtn") {
@@ -604,23 +608,30 @@ func (a *App) aiComposer(c *ui.Context, cn *conn, tok theme.Tokens, m locales.Me
 					}
 				}
 				ui.Spacer(c).Shrink(1)
+				a.aiContextBadge(c, cn, tok, m)
 				a.modelChip(c, cn, tok, m, fit)
 				a.effortChip(c, cn, tok, m, fit)
 				empty := strings.TrimSpace(cn.ai.input) == "" && len(cn.ai.attach) == 0
-				label := m.AiSend()
 				if cn.ai.running {
 					if (IconButton{Icon: icons.Stop, Label: m.StopAI(), Size: Small, Danger: true, Active: true}).Clicked(c, "aistop") {
 						a.StopAI(cn.id)
 						return
 					}
-					if empty {
-						return
+					if !empty {
+						if (IconButton{Icon: icons.Run, Label: m.AiSendNow(), Size: Small, InstantTooltip: true, Disabled: cn.ai.sendBlocked()}).Clicked(c, "airun") {
+							a.steerAI(cn)
+						}
 					}
-					label = m.AiSendNow()
 				}
-				disabled := empty || cn.ai.sendBlocked()
-				if (IconButton{Icon: icons.Send, Label: label, Size: Small, Active: !disabled, Disabled: disabled}).Clicked(c, "aisend") {
-					a.sendAI(cn)
+				if !cn.ai.running || !empty {
+					label := m.AiSend()
+					if cn.ai.running || cn.ai.queue.len() > 0 {
+						label = m.AiQueue()
+					}
+					disabled := empty || cn.ai.sendBlocked()
+					if (IconButton{Icon: icons.Send, Label: label, Size: Small, Active: !disabled, Disabled: disabled}).Clicked(c, "aisend") {
+						a.sendAI(cn)
+					}
 				}
 			})
 		})
@@ -667,19 +678,21 @@ func (s *aiState) sendBlocked() bool {
 	return s.interrupting || s.running && s.cancel == nil
 }
 
-// sendAI sends the question written in the pane, and follows the reply.
+// sendAI sends the question written in the pane, queues it behind the turn
+// running or already queued, and follows the reply. Steering a running turn
+// is the separate Send Now button's job.
 func (a *App) sendAI(cn *conn) {
-	if cn.ai.sendBlocked() || (strings.TrimSpace(cn.ai.input) == "" && len(cn.ai.attach) == 0) {
+	if cn == nil || cn.ai == nil || cn.ai.sendBlocked() || (strings.TrimSpace(cn.ai.input) == "" && len(cn.ai.attach) == 0) {
+		return
+	}
+	if cn.ai.running || cn.ai.queue.len() > 0 {
+		a.queueAI(cn)
 		return
 	}
 	// Not math.MaxFloat32: an offset that large swallows the end's place
 	// when the end is revealed in the same layout, and lands at the top.
 	cn.ai.scroll.Y = 1e9
-	if cn.ai.running {
-		a.steerAI(cn)
-	} else {
-		a.SendAI(cn.id, cn.ai.input)
-	}
+	a.SendAI(cn.id, cn.ai.input)
 }
 
 // aiBanner is a rounded notice tinted with col, as the panes' banners are.
@@ -1068,10 +1081,16 @@ func (a *App) consentSheet(c *ui.Context, m locales.Messages, tok theme.Tokens) 
 						c.AddToast(ui.Toast{Title: m.AiSettingsSaveFailed(), Type: "error"})
 						return
 					}
-					id, text := ask.conn, ask.text
+					id, text, resumeQueue := ask.conn, ask.text, ask.resumeQueue
 					ask.open = false
 					a.consent = nil
-					a.SendAI(id, text)
+					if resumeQueue {
+						if c := a.conns[id]; c != nil {
+							a.pumpAIQueue(c)
+						}
+					} else {
+						a.SendAI(id, text)
+					}
 				}
 			})
 		})

@@ -244,4 +244,5 @@ func (a *App) SetAITerminal(id int, on bool) {
 		return
 	}
 	c.ai.inTerm = on
+	a.clearAIQueue(c, true)
 }

@@ -26,6 +26,7 @@ func (a *App) steerAI(c *conn) {
 		(strings.TrimSpace(s.input) == "" && len(s.attach) == 0) {
 		return
 	}
+	a.clearAIQueue(c, true)
 	s.steer = &aiSteer{input: s.input, files: cloneAIAttach(s.attach), gen: s.gen, turn: s.turn, link: s.link,
 		conv: s.conv, provider: s.provider, model: s.model, effort: s.effort}
 	s.interrupting = true

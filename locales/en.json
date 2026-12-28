@@ -2870,5 +2870,17 @@
   "archiveProcessed": "Files processed: {count} · {size}",
   "archiveStopUnknown": "Stop requested for {name}. Remote outcome unconfirmed.",
   "archiveWaiting": "Waiting for the server to return a result…",
-  "forgetSystemNote": "Drops the remembered master key, so the next launch asks for it again. The data folder is not touched."
+  "forgetSystemNote": "Drops the remembered master key, so the next launch asks for it again. The data folder is not touched.",
+  "aiQueue": "Queue",
+  "aiQueueFull": "Message queue is full (16 at most).",
+  "aiQueueAttachLimit": "Queued attachments exceed 30 MiB in total.",
+  "aiQueueCount": "{count} queued",
+  "aiQueueContinue": "Continue queued messages",
+  "aiQueueCleared": "Cleared queued messages.",
+  "aiQueuePausedNote": "Queue paused. Unlock secrets, or use Continue to confirm consent.",
+  "aiContextUsage": "Context",
+  "aiContextSourceProvider": "reported by provider",
+  "aiContextSourceEstimate": "local estimate",
+  "aiContextUsed": "{used} tokens",
+  "aiContextShare": "{percent}% of limit"
 }

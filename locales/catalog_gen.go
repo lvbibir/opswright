@@ -19791,3 +19791,123 @@ func ForgetSystemNote() string { return In(i18n.Locale()).ForgetSystemNote() }
 func (msgs Messages) ForgetSystemNote() string {
 	return Catalog.Format(msgs.locale, "forgetSystemNote", nil)
 }
+
+// AiQueue says "Queue"
+// in the language the app shows.
+func AiQueue() string { return In(i18n.Locale()).AiQueue() }
+
+// AiQueue says "Queue"
+// in the language of msgs.
+func (msgs Messages) AiQueue() string {
+	return Catalog.Format(msgs.locale, "aiQueue", nil)
+}
+
+// AiQueueFull says "Message queue is full (16 at most)."
+// in the language the app shows.
+func AiQueueFull() string { return In(i18n.Locale()).AiQueueFull() }
+
+// AiQueueFull says "Message queue is full (16 at most)."
+// in the language of msgs.
+func (msgs Messages) AiQueueFull() string {
+	return Catalog.Format(msgs.locale, "aiQueueFull", nil)
+}
+
+// AiQueueAttachLimit says "Queued attachments exceed 30 MiB in total."
+// in the language the app shows.
+func AiQueueAttachLimit() string { return In(i18n.Locale()).AiQueueAttachLimit() }
+
+// AiQueueAttachLimit says "Queued attachments exceed 30 MiB in total."
+// in the language of msgs.
+func (msgs Messages) AiQueueAttachLimit() string {
+	return Catalog.Format(msgs.locale, "aiQueueAttachLimit", nil)
+}
+
+// AiQueueCount says "{count} queued"
+// in the language the app shows.
+func AiQueueCount(count string) string { return In(i18n.Locale()).AiQueueCount(count) }
+
+// AiQueueCount says "{count} queued"
+// in the language of msgs.
+func (msgs Messages) AiQueueCount(count string) string {
+	return Catalog.Format(msgs.locale, "aiQueueCount", map[string]any{"count": count})
+}
+
+// AiQueueContinue says "Continue queued messages"
+// in the language the app shows.
+func AiQueueContinue() string { return In(i18n.Locale()).AiQueueContinue() }
+
+// AiQueueContinue says "Continue queued messages"
+// in the language of msgs.
+func (msgs Messages) AiQueueContinue() string {
+	return Catalog.Format(msgs.locale, "aiQueueContinue", nil)
+}
+
+// AiQueueCleared says "Cleared queued messages."
+// in the language the app shows.
+func AiQueueCleared() string { return In(i18n.Locale()).AiQueueCleared() }
+
+// AiQueueCleared says "Cleared queued messages."
+// in the language of msgs.
+func (msgs Messages) AiQueueCleared() string {
+	return Catalog.Format(msgs.locale, "aiQueueCleared", nil)
+}
+
+// AiQueuePausedNote says "Queue paused. Unlock secrets, or use Continue to confirm consent."
+// in the language the app shows.
+func AiQueuePausedNote() string { return In(i18n.Locale()).AiQueuePausedNote() }
+
+// AiQueuePausedNote says "Queue paused. Unlock secrets, or use Continue to confirm consent."
+// in the language of msgs.
+func (msgs Messages) AiQueuePausedNote() string {
+	return Catalog.Format(msgs.locale, "aiQueuePausedNote", nil)
+}
+
+// AiContextUsage says "Context"
+// in the language the app shows.
+func AiContextUsage() string { return In(i18n.Locale()).AiContextUsage() }
+
+// AiContextUsage says "Context"
+// in the language of msgs.
+func (msgs Messages) AiContextUsage() string {
+	return Catalog.Format(msgs.locale, "aiContextUsage", nil)
+}
+
+// AiContextSourceProvider says "reported by provider"
+// in the language the app shows.
+func AiContextSourceProvider() string { return In(i18n.Locale()).AiContextSourceProvider() }
+
+// AiContextSourceProvider says "reported by provider"
+// in the language of msgs.
+func (msgs Messages) AiContextSourceProvider() string {
+	return Catalog.Format(msgs.locale, "aiContextSourceProvider", nil)
+}
+
+// AiContextSourceEstimate says "local estimate"
+// in the language the app shows.
+func AiContextSourceEstimate() string { return In(i18n.Locale()).AiContextSourceEstimate() }
+
+// AiContextSourceEstimate says "local estimate"
+// in the language of msgs.
+func (msgs Messages) AiContextSourceEstimate() string {
+	return Catalog.Format(msgs.locale, "aiContextSourceEstimate", nil)
+}
+
+// AiContextUsed says "{used} tokens"
+// in the language the app shows.
+func AiContextUsed(used string) string { return In(i18n.Locale()).AiContextUsed(used) }
+
+// AiContextUsed says "{used} tokens"
+// in the language of msgs.
+func (msgs Messages) AiContextUsed(used string) string {
+	return Catalog.Format(msgs.locale, "aiContextUsed", map[string]any{"used": used})
+}
+
+// AiContextShare says "{percent}% of limit"
+// in the language the app shows.
+func AiContextShare(percent string) string { return In(i18n.Locale()).AiContextShare(percent) }
+
+// AiContextShare says "{percent}% of limit"
+// in the language of msgs.
+func (msgs Messages) AiContextShare(percent string) string {
+	return Catalog.Format(msgs.locale, "aiContextShare", map[string]any{"percent": percent})
+}

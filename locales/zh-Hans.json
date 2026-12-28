@@ -2147,5 +2147,17 @@
   "archiveProcessed": "已处理 {count} 个文件 · {size}",
   "archiveStopUnknown": "已请求停止，远程执行结果未确认 · {name}",
   "archiveWaiting": "等待服务器执行结果…",
-  "forgetSystemNote": "清除本机记住的主密钥,下次启动会重新要求输入。不会改动数据文件夹。"
+  "forgetSystemNote": "清除本机记住的主密钥,下次启动会重新要求输入。不会改动数据文件夹。",
+  "aiQueue": "排队",
+  "aiQueueFull": "排队消息已满（最多 16 条）。",
+  "aiQueueAttachLimit": "排队消息的附件合计不能超过 30 MiB。",
+  "aiQueueCount": "{count} 条排队中",
+  "aiQueueContinue": "继续发送排队消息",
+  "aiQueueCleared": "已清空排队消息。",
+  "aiQueuePausedNote": "队列已暂停。请先解锁凭证库，或用“继续发送排队消息”确认授权。",
+  "aiContextUsage": "上下文",
+  "aiContextSourceProvider": "服务商上报",
+  "aiContextSourceEstimate": "本地估算",
+  "aiContextUsed": "{used} tokens",
+  "aiContextShare": "占上限 {percent}%"
 }

@@ -98,6 +98,9 @@ type aiState struct {
 	textAt         time.Time
 	composerInput  ui.Handle
 	composerGen    int
+	queue          aiQueue
+	usage          aiContextTracker
+	queuePin       []*aiQueued
 }
 
 type aiItem struct {
@@ -124,10 +127,11 @@ type fullAsk struct {
 }
 
 type consentAsk struct {
-	host string
-	conn int
-	text string
-	open bool
+	host        string
+	conn        int
+	text        string
+	resumeQueue bool
+	open        bool
 }
 
 // modelBox is the client the session calls, with the pane's model and
@@ -493,27 +497,41 @@ func (a *App) SendAI(id int, text string) {
 		a.unlockAISend(c, text)
 		return
 	}
-	files := c.ai.attach
+	a.startAIQuestion(c, text, c.ai.attach, true)
+}
+
+// startAIQuestion asks the pane's agent text with files. A question popped
+// from the queue passes clearDraft false so the composer's draft, its
+// generation and any file read bound to it stay untouched.
+func (a *App) startAIQuestion(c *conn, text string, files []*aiAttach, clearDraft bool) bool {
+	text = strings.TrimSpace(text)
+	if c == nil || c.ai == nil || (text == "" && len(files) == 0) || c.ai.running || c.ai.steer != nil {
+		return false
+	}
+	s := c.ai
 	if err := a.ensureAI(c); err != nil {
-		c.ai.items = append(c.ai.items, aiItem{kind: "err", text: aiErrText(err)})
-		return
+		s.items = append(s.items, aiItem{kind: "err", text: aiErrText(err)})
+		return false
 	}
 	a.noteQuestion(c, text, files)
 	a.aiRecent[c.host.ID] = c.id
-	c.ai.items = append(c.ai.items, aiItem{kind: "user", text: text, files: files})
-	c.ai.input = ""
-	c.ai.attach = nil
-	c.ai.task = text
-	c.ai.gen++
+	s.items = append(s.items, aiItem{kind: "user", text: text, files: files})
+	s.task = text
+	if clearDraft {
+		s.input = ""
+		s.attach = nil
+		s.gen++
+	}
 	meta := a.aiMeta(c)
 	meta.TermUser = switchedTo(c)
 	if meta.User == "" {
 		meta.User = loginName(c)
 	}
 	term := a.aiTerminal(c)
-	session := c.ai.sess
-	state, fresh := c.ai, a.freshTermUser(c)
+	session := s.sess
+	state, fresh := s, a.freshTermUser(c)
 	user, parts := attachTurn(text, files)
+	prevTurn := s.turn
 	a.launch(c, func(ctx context.Context, emit func(agent.Event)) error {
 		if fresh != nil {
 			// An Enter not read yet may have been su's.
@@ -521,6 +539,7 @@ func (a *App) SendAI(id int, text string) {
 		}
 		return session.TurnWith(ctx, user, parts, meta, term, emit)
 	})
+	return s.running && s.turn != prevTurn
 }
 
 func (a *App) aiNeedsSecrets(c *conn) bool {
@@ -607,6 +626,7 @@ func (a *App) launch(c *conn, run func(context.Context, func(agent.Event)) error
 	id := c.id
 	state := c.ai
 	state.turn++
+	state.usage.beginTurn()
 	state.turnStart = len(state.items)
 	turn, tools := state.turn, state.tools
 	if h, ok := tools.(*hostTools); ok {
@@ -667,6 +687,10 @@ func (a *App) onAIEvent(id int, ev agent.Event) {
 		if ev.Text != "" && trailingText(c.ai.items[c.ai.turnStart:]) != ev.Text {
 			c.ai.items = append(c.ai.items, aiItem{kind: "text", text: ev.Text, hidden: c.ai.interrupting})
 		}
+	case agent.EventUsage:
+		if ev.Usage != nil {
+			c.ai.usage.record(ev.Usage.Total)
+		}
 	}
 }
 
@@ -676,10 +700,12 @@ func (a *App) onAIDone(id int, err error) {
 		return
 	}
 	s := c.ai
+	finishedCleanly := err == nil
 	steer := s.steer
 	s.running, s.cancel, s.steer = false, nil, nil
 	if s.interrupting {
 		s.finishInterruption(err != nil)
+		s.usage.resetEstimate()
 		if err != nil {
 			if s.sess != nil {
 				s.sess.InterruptTurn()
@@ -699,8 +725,13 @@ func (a *App) onAIDone(id int, err error) {
 		retry := s.sess != nil && s.sess.CanRetry()
 		s.items = append(s.items, aiItem{kind: "err", text: a.scrubAI(c, err), retry: retry})
 	}
-	if a.saveChat(c) == nil && steer.matches(c) {
+	saveOK := a.saveChat(c) == nil
+	if saveOK && steer != nil && steer.matches(c) {
 		a.SendAI(id, steer.input)
+		return
+	}
+	if saveOK && finishedCleanly && !s.paused {
+		a.pumpAIQueue(c)
 	}
 }
 
@@ -784,6 +815,7 @@ func (a *App) dropAIItem(c *conn, i int) {
 		return
 	}
 	c.ai.items = append(c.ai.items[:i:i], c.ai.items[i+1:]...)
+	c.ai.usage.resetEstimate()
 	if i < c.ai.turnStart {
 		c.ai.turnStart--
 	}
@@ -814,6 +846,7 @@ func (a *App) StopAI(id int) {
 		return
 	}
 	a.revokeAISteer(c)
+	a.clearAIQueue(c, true)
 	if a.consent != nil && a.consent.conn == id {
 		a.consent = nil
 	}
@@ -1066,6 +1099,7 @@ func (a *App) invalidateAI(c *conn) {
 	if c == nil || c.ai == nil {
 		return
 	}
+	c.ai.usage.invalidateUsage()
 	a.StopAI(c.id)
 	c.ai.dirty = true
 	if c.ai.box != nil {
