@@ -22,6 +22,9 @@ func (c *Client) chatPayload(req Request) ([]byte, error) {
 		"messages": chatMessages(req.Messages),
 		"stream":   true,
 	}
+	if req.includeUsage {
+		body["stream_options"] = map[string]bool{"include_usage": true}
+	}
 	if c.Temperature != nil {
 		body["temperature"] = *c.Temperature
 	}
@@ -151,6 +154,7 @@ type chatChunk struct {
 	Error *struct {
 		Message string `json:"message"`
 	} `json:"error"`
+	Usage *wireUsage `json:"usage"`
 }
 
 type callAcc struct {
@@ -158,13 +162,13 @@ type callAcc struct {
 	args     strings.Builder
 }
 
-func (c *Client) readChat(br *bufioReader, emit func(Event)) (Message, error) {
+func (c *Client) readChat(br *bufioReader, acc *wireUsage, emit func(Event)) (Message, error) {
 	if br.JSON {
 		b, err := br.all()
 		if err != nil {
 			return Message{}, err
 		}
-		return c.decodeChatJSON(b, emit)
+		return c.decodeChatJSON(b, acc, emit)
 	}
 	var msg Message
 	calls := map[int]*callAcc{}
@@ -177,6 +181,7 @@ func (c *Client) readChat(br *bufioReader, emit func(Event)) (Message, error) {
 		if ch.Error != nil && ch.Error.Message != "" {
 			return c.streamError(ch.Error.Message)
 		}
+		acc.merge(ch.Usage)
 		if len(ch.Choices) == 0 {
 			return nil
 		}
@@ -239,8 +244,9 @@ func (c *Client) readChat(br *bufioReader, emit func(Event)) (Message, error) {
 	return msg, nil
 }
 
-func (c *Client) decodeChatJSON(b []byte, emit func(Event)) (Message, error) {
+func (c *Client) decodeChatJSON(b []byte, acc *wireUsage, emit func(Event)) (Message, error) {
 	var parsed struct {
+		Usage   *wireUsage `json:"usage"`
 		Choices []struct {
 			Message *struct {
 				Content   string `json:"content"`
@@ -278,6 +284,7 @@ func (c *Client) decodeChatJSON(b []byte, emit func(Event)) (Message, error) {
 	if err := validateMessage(msg); err != nil {
 		return Message{}, err
 	}
+	acc.merge(parsed.Usage)
 	if emit != nil && msg.Content != "" {
 		emit(Event{Content: msg.Content})
 	}

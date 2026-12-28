@@ -48,7 +48,7 @@ func readChatBody(body string) (Message, error) {
 	if err != nil {
 		return Message{}, err
 	}
-	return c.readChat(br, nil)
+	return c.readChat(br, nil, nil)
 }
 
 func ptr[T any](v T) *T { return &v }

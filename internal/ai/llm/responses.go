@@ -112,6 +112,7 @@ type respItem struct {
 type respObject struct {
 	Status            string            `json:"status"`
 	Output            []json.RawMessage `json:"output"`
+	Usage             *wireUsage        `json:"usage"`
 	IncompleteDetails *struct {
 		Reason string `json:"reason"`
 	} `json:"incomplete_details"`
@@ -132,7 +133,7 @@ type respEvent struct {
 	} `json:"error"`
 }
 
-func (c *Client) readResponses(br *bufioReader, emit func(Event)) (Message, error) {
+func (c *Client) readResponses(br *bufioReader, acc *wireUsage, emit func(Event)) (Message, error) {
 	if br.JSON {
 		b, err := br.all()
 		if err != nil {
@@ -145,7 +146,7 @@ func (c *Client) readResponses(br *bufioReader, emit func(Event)) (Message, erro
 		if parsed.Error != nil && parsed.Error.Message != "" {
 			return Message{}, c.streamError(parsed.Error.Message)
 		}
-		msg, err := c.respMessage(&parsed, nil, "")
+		msg, err := c.respMessage(&parsed, acc, nil, "")
 		if err == nil && emit != nil && msg.Content != "" {
 			emit(Event{Content: msg.Content})
 		}
@@ -223,12 +224,12 @@ func (c *Client) readResponses(br *bufioReader, emit func(Event)) (Message, erro
 			final.Output = append(final.Output, done[i])
 		}
 	}
-	return c.respMessage(final, emit, text.String())
+	return c.respMessage(final, acc, emit, text.String())
 }
 
 // respMessage builds the assistant message from a finished response.
 // streamed is the text already emitted; text only in the items is emitted.
-func (c *Client) respMessage(r *respObject, emit func(Event), streamed string) (Message, error) {
+func (c *Client) respMessage(r *respObject, acc *wireUsage, emit func(Event), streamed string) (Message, error) {
 	var (
 		msg       Message
 		reasoning []json.RawMessage
@@ -284,5 +285,6 @@ func (c *Client) respMessage(r *respObject, emit func(Event), streamed string) (
 	if len(reasoning) > 0 {
 		msg.Opaque, _ = json.Marshal(reasoning)
 	}
+	acc.merge(r.Usage)
 	return msg, nil
 }

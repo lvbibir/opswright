@@ -71,15 +71,18 @@ const (
 	// EventNotice is a failure the user must see while the turn goes on.
 	// Text is a code, such as policy.AuditNotice's.
 	EventNotice Kind = "notice"
+	EventUsage  Kind = "usage"
 )
 
 // Event is one thing the UI timeline shows. Tool is set for EventTool;
-// Calls, for EventPause, is the tool calls the turn has run.
+// Calls, for EventPause, is the tool calls the turn has run; Usage, for
+// EventUsage, is the provider's token accounting for the completion.
 type Event struct {
 	Kind  Kind
 	Text  string
 	Tool  *ToolCard
 	Calls int
+	Usage *llm.Usage
 }
 
 // ToolCard is one tool call on the timeline. Output is truncated to 1 MB.
@@ -310,6 +313,9 @@ func (s *Session) loop(ctx context.Context, emit func(Event)) error {
 			}
 			if ev.Thinking != "" {
 				emit(Event{Kind: EventThinking, Text: ev.Thinking})
+			}
+			if ev.Usage != nil {
+				emit(Event{Kind: EventUsage, Usage: ev.Usage})
 			}
 		})
 		if err != nil {

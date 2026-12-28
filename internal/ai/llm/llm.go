@@ -137,13 +137,17 @@ type Request struct {
 	Effort   string
 	// MaxTokens overrides the client's when not zero.
 	MaxTokens int
+	// Only streams with an event consumer need Chat's optional usage chunk.
+	includeUsage bool
 }
 
 // Event is one piece of streamed text. Thinking is set when the model
-// sends a reasoning delta.
+// sends a reasoning delta; Usage is set once when the provider reports
+// the completion's token accounting.
 type Event struct {
 	Content  string
 	Thinking string
+	Usage    *Usage
 }
 
 // APIError is a non-2xx response. Error never contains the API key.
@@ -223,11 +227,13 @@ func (c *Client) Stream(ctx context.Context, req Request, emit func(Event)) (Mes
 		return Message{}, errors.New("llm: model is empty")
 	}
 	req.Model = model
+	req.includeUsage = emit != nil
+	acc := &wireUsage{}
 	var (
 		path    string
 		payload []byte
 		err     error
-		read    func(*bufioReader, func(Event)) (Message, error)
+		read    func(*bufioReader, *wireUsage, func(Event)) (Message, error)
 	)
 	switch c.format() {
 	case FormatResponses:
@@ -256,7 +262,7 @@ func (c *Client) Stream(ctx context.Context, req Request, emit func(Event)) (Mes
 	if err != nil {
 		return Message{}, w.err(c.readErr(ctx, err))
 	}
-	msg, err := read(br, emit)
+	msg, err := read(br, acc, emit)
 	if err == nil && br.r.n > br.r.max {
 		err = ErrTooBig
 	}
@@ -265,6 +271,12 @@ func (c *Client) Stream(ctx context.Context, req Request, emit func(Event)) (Mes
 	}
 	if msg.Opaque != nil {
 		msg.OpaqueFormat, msg.OpaqueModel = c.format(), model
+	}
+	// Usage belongs to the whole completion, including the final size check.
+	if emit != nil {
+		if u := acc.result(c.format()); u != nil {
+			emit(Event{Usage: u})
+		}
 	}
 	return msg, nil
 }

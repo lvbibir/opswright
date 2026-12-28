@@ -145,7 +145,11 @@ type antEvent struct {
 	Type         string    `json:"type"`
 	Index        int       `json:"index"`
 	ContentBlock *antBlock `json:"content_block"`
-	Delta        *struct {
+	Message      *struct {
+		Usage *wireUsage `json:"usage"`
+	} `json:"message"`
+	Usage *wireUsage `json:"usage"`
+	Delta *struct {
 		Type        string `json:"type"`
 		Text        string `json:"text"`
 		Thinking    string `json:"thinking"`
@@ -166,7 +170,7 @@ type antAcc struct {
 	input strings.Builder
 }
 
-func (c *Client) readAnthropic(br *bufioReader, emit func(Event)) (Message, error) {
+func (c *Client) readAnthropic(br *bufioReader, acc *wireUsage, emit func(Event)) (Message, error) {
 	if br.JSON {
 		b, err := br.all()
 		if err != nil {
@@ -175,6 +179,7 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event)) (Message, erro
 		var parsed struct {
 			Content    []antBlock `json:"content"`
 			StopReason string     `json:"stop_reason"`
+			Usage      *wireUsage `json:"usage"`
 			Error      *struct {
 				Message string `json:"message"`
 			} `json:"error"`
@@ -186,6 +191,7 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event)) (Message, erro
 			return Message{}, c.streamError(parsed.Error.Message)
 		}
 		msg, err := antMessage(parsed.Content, parsed.StopReason)
+		acc.merge(parsed.Usage)
 		if err == nil && emit != nil && msg.Content != "" {
 			emit(Event{Content: msg.Content})
 		}
@@ -248,10 +254,15 @@ func (c *Client) readAnthropic(br *bufioReader, emit func(Event)) (Message, erro
 			case "input_json_delta":
 				acc.input.WriteString(ev.Delta.PartialJSON)
 			}
+		case "message_start":
+			if ev.Message != nil {
+				acc.merge(ev.Message.Usage)
+			}
 		case "message_delta":
 			if ev.Delta != nil && ev.Delta.StopReason != "" {
 				stop = ev.Delta.StopReason
 			}
+			acc.merge(ev.Usage)
 		case "message_stop":
 			stopped = true
 		}

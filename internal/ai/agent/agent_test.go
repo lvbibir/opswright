@@ -496,6 +496,7 @@ func TestNilGateRefusesToRun(t *testing.T) {
 type scriptModel struct {
 	replies []llm.Message
 	think   string
+	usage   *llm.Usage
 	reqs    []llm.Request
 }
 
@@ -521,6 +522,9 @@ func (m *scriptModel) Stream(_ context.Context, req llm.Request, emit func(llm.E
 		if msg.Content != "" {
 			emit(llm.Event{Content: msg.Content})
 		}
+	}
+	if m.usage != nil && emit != nil {
+		emit(llm.Event{Usage: m.usage})
 	}
 	if msg.Role == "" {
 		msg.Role = "assistant"
@@ -893,5 +897,31 @@ func TestRetryAfterProviderFailure(t *testing.T) {
 	before := model.n
 	if err := s.Retry(t.Context(), nil); err != nil || model.n != before {
 		t.Fatalf("a finished turn was asked again: %v, %d requests", err, model.n-before)
+	}
+}
+
+func TestUsageEventForwardedOnce(t *testing.T) {
+	u := &llm.Usage{Input: 80, Output: 40, Total: 120}
+	model := &scriptModel{
+		replies: []llm.Message{{Role: "assistant", Content: "done"}},
+		usage:   u,
+	}
+	s := New(Config{Model: model, Gate: &recordGate{allow: true}, Tools: &fakeTools{output: "ok"}})
+	var ev []Event
+	if err := s.Turn(t.Context(), "hi", HostMeta{Name: "web"}, "", func(e Event) { ev = append(ev, e) }); err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, e := range ev {
+		if e.Kind != EventUsage {
+			continue
+		}
+		count++
+		if e.Usage != u || e.Usage.Total != 120 {
+			t.Fatalf("usage event %+v, want Total 120", e)
+		}
+	}
+	if count != 1 {
+		t.Fatalf("got %d EventUsage events, want 1: %+v", count, ev)
 	}
 }
