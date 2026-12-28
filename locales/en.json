@@ -2858,5 +2858,17 @@
   "backupTargetPasswordNote": "Its backups are sealed under your master password, so restoring one asks for it.",
   "secretsStageMasterCache": "Reading this computer's keychain",
   "forgetSystemEllipsis": "Forget on This Computer",
+  "archiveCanceled": "Canceled: {name}",
+  "archiveCanceling": "Stopping the archive operation…",
+  "archiveCompressFailed": "Compression failed: {name}",
+  "archiveCompressed": "Compression complete: {name}",
+  "archiveCurrent": "Current file: {name}",
+  "archiveElapsed": "Elapsed {duration}",
+  "archiveExtractFailed": "Extraction failed: {name}",
+  "archiveExtracted": "Extraction complete: {name}",
+  "archivePreparing": "Preparing destination…",
+  "archiveProcessed": "Files processed: {count} · {size}",
+  "archiveStopUnknown": "Stop requested for {name}. Remote outcome unconfirmed.",
+  "archiveWaiting": "Waiting for the server to return a result…",
   "forgetSystemNote": "Drops the remembered master key, so the next launch asks for it again. The data folder is not touched."
 }

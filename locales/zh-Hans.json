@@ -2135,5 +2135,17 @@
   "backupTargetPasswordNote": "它的备份由你的主密码封装,恢复时需要输入该密码。",
   "secretsStageMasterCache": "正在读取本机钥匙串",
   "forgetSystemEllipsis": "在本机忘记",
+  "archiveCanceled": "已取消 · {name}",
+  "archiveCanceling": "正在停止归档操作…",
+  "archiveCompressFailed": "压缩失败 · {name}",
+  "archiveCompressed": "压缩完成 · {name}",
+  "archiveCurrent": "当前文件 {name}",
+  "archiveElapsed": "已用时 {duration}",
+  "archiveExtractFailed": "解压失败 · {name}",
+  "archiveExtracted": "解压完成 · {name}",
+  "archivePreparing": "正在准备目标位置…",
+  "archiveProcessed": "已处理 {count} 个文件 · {size}",
+  "archiveStopUnknown": "已请求停止，远程执行结果未确认 · {name}",
+  "archiveWaiting": "等待服务器执行结果…",
   "forgetSystemNote": "清除本机记住的主密钥,下次启动会重新要求输入。不会改动数据文件夹。"
 }
