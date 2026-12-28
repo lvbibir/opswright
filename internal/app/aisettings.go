@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -32,6 +33,10 @@ type providerForm struct {
 	useTemp, useTopP   bool
 	useTokens, legacy  bool
 	temp, topP, tokens float64
+	ctxLimits          map[string]int
+	ctxModel           string
+	useCtxLimit        bool
+	ctxLimit           float64
 	advanced           bool
 	isNew              bool
 	err, warn, test    string
@@ -62,6 +67,8 @@ func formatIndex(format string) int {
 
 // provider is the profile the form describes, before it is checked.
 func (f *providerForm) provider(id string) settings.AIProvider {
+	f.syncContextLimitModel()
+	f.commitContextLimit()
 	p := settings.AIProvider{ID: id, Name: strings.TrimSpace(f.name), Format: providerFormats[f.format],
 		BaseURL: strings.TrimSpace(f.base), Model: strings.TrimSpace(f.model), Models: f.models,
 		LegacyMaxTokens: f.legacy && f.format == 0, Proxy: f.proxy}
@@ -77,7 +84,45 @@ func (f *providerForm) provider(id string) settings.AIProvider {
 		v := int(f.tokens)
 		p.MaxTokens = &v
 	}
+	if len(f.ctxLimits) > 0 {
+		p.ContextLimits = maps.Clone(f.ctxLimits)
+	}
 	return p
+}
+
+// commitContextLimit stores the context limit controls into f.ctxLimits
+// under f.ctxModel, removing the entry when the limit is off or invalid.
+func (f *providerForm) commitContextLimit() {
+	if f.ctxModel == "" {
+		return
+	}
+	if providerFormats[f.format] != settings.AIFormatTypeSafe && f.useCtxLimit && settings.ValidContextLimit(int(f.ctxLimit)) {
+		if f.ctxLimits == nil {
+			f.ctxLimits = map[string]int{}
+		}
+		f.ctxLimits[f.ctxModel] = int(f.ctxLimit)
+	} else {
+		delete(f.ctxLimits, f.ctxModel)
+		if len(f.ctxLimits) == 0 {
+			f.ctxLimits = nil
+		}
+	}
+}
+
+// syncContextLimitModel points the context limit controls at the model
+// currently typed in the form, committing the previous model's values first.
+func (f *providerForm) syncContextLimitModel() {
+	cur := strings.TrimSpace(f.model)
+	if cur == f.ctxModel {
+		return
+	}
+	f.commitContextLimit()
+	f.ctxModel = cur
+	if n, ok := f.ctxLimits[cur]; ok {
+		f.useCtxLimit, f.ctxLimit = true, float64(n)
+	} else {
+		f.useCtxLimit, f.ctxLimit = false, 32768
+	}
 }
 
 // llmClient is the client for one profile and its key, going out
@@ -244,6 +289,7 @@ func providerLabel(p settings.AIProvider) string {
 
 func (a *App) openProvider(p *settings.AIProvider) {
 	f := &providerForm{base: providerURLHint(0), isNew: p == nil, temp: 1, topP: 1, tokens: 8192, fetched: -1}
+	f.ctxLimit = 32768
 	if p != nil {
 		f.id, f.name, f.base, f.model = p.ID, p.Name, p.BaseURL, p.Model
 		f.format, f.models, f.legacy = formatIndex(p.Format), append([]string(nil), p.Models...), p.LegacyMaxTokens
@@ -262,7 +308,14 @@ func (a *App) openProvider(p *settings.AIProvider) {
 			fmt.Fprintf(&b, "%s: %s\n", k, v)
 		}
 		f.headers = b.String()
-		f.advanced = f.useTemp || f.useTopP || f.useTokens || f.headers != ""
+		f.ctxLimits = maps.Clone(p.ContextLimits)
+		f.ctxModel = strings.TrimSpace(f.model)
+		if n, ok := f.ctxLimits[f.ctxModel]; ok {
+			f.useCtxLimit, f.ctxLimit = true, float64(n)
+		}
+		f.advanced = f.useTemp || f.useTopP || f.useTokens || f.useCtxLimit || f.headers != ""
+	} else {
+		f.ctxModel = strings.TrimSpace(f.model)
 	}
 	a.prov, a.provOpen = f, true
 }
@@ -394,6 +447,7 @@ func (a *App) providerSheet(c *ui.Context, m locales.Messages, tok theme.Tokens)
 // providerAdvanced is the optional request parameters, each sent only
 // while ticked, and the custom headers.
 func (a *App) providerAdvanced(c *ui.Context, m locales.Messages, tok theme.Tokens, f *providerForm) {
+	f.syncContextLimitModel()
 	anthropic := providerFormats[f.format] == settings.AIFormatAnthropic
 	param := func(key, label string, on *bool, v *float64, lo, hi, step float64) {
 		ui.Row(c.Key(key)).Gap(theme.Space(3)).AlignItems(ui.Center).FillWidth().Children(func() {
@@ -412,6 +466,10 @@ func (a *App) providerAdvanced(c *ui.Context, m locales.Messages, tok theme.Toke
 			param("ap:temp", m.AiProviderTemp(), &f.useTemp, &f.temp, 0, hi, 0.1)
 			param("ap:topp", m.AiProviderTopP(), &f.useTopP, &f.topP, 0, 1, 0.05)
 			param("ap:tok", m.AiProviderTokens(), &f.useTokens, &f.tokens, 1, settings.AIMaxTokensMax, 256)
+			if strings.TrimSpace(f.model) != "" {
+				param("ap:ctxlim", m.AiModelContextLimit(), &f.useCtxLimit, &f.ctxLimit, float64(settings.AIContextLimitMin), float64(settings.AIContextLimitMax), 256)
+				ui.Text(c, m.AiModelContextLimitHint()).FontSize(theme.Caption).FillWidth().TextColor(tok.TextMuted)
+			}
 		}
 		switch providerFormats[f.format] {
 		case settings.AIFormatChat:

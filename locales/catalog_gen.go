@@ -19911,3 +19911,23 @@ func AiContextShare(percent string) string { return In(i18n.Locale()).AiContextS
 func (msgs Messages) AiContextShare(percent string) string {
 	return Catalog.Format(msgs.locale, "aiContextShare", map[string]any{"percent": percent})
 }
+
+// AiModelContextLimit says "Context window limit (tokens)"
+// in the language the app shows.
+func AiModelContextLimit() string { return In(i18n.Locale()).AiModelContextLimit() }
+
+// AiModelContextLimit says "Context window limit (tokens)"
+// in the language of msgs.
+func (msgs Messages) AiModelContextLimit() string {
+	return Catalog.Format(msgs.locale, "aiModelContextLimit", nil)
+}
+
+// AiModelContextLimitHint says "Applies to the model ID in the form. Only shows usage share in AI pane; never sent as max tokens."
+// in the language the app shows.
+func AiModelContextLimitHint() string { return In(i18n.Locale()).AiModelContextLimitHint() }
+
+// AiModelContextLimitHint says "Applies to the model ID in the form. Only shows usage share in AI pane; never sent as max tokens."
+// in the language of msgs.
+func (msgs Messages) AiModelContextLimitHint() string {
+	return Catalog.Format(msgs.locale, "aiModelContextLimitHint", nil)
+}

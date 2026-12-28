@@ -2159,5 +2159,7 @@
   "aiContextSourceProvider": "服务商上报",
   "aiContextSourceEstimate": "本地估算",
   "aiContextUsed": "{used} tokens",
-  "aiContextShare": "占上限 {percent}%"
+  "aiContextShare": "占上限 {percent}%",
+  "aiModelContextLimit": "上下文上限（tokens）",
+  "aiModelContextLimitHint": "作用于当前填写的模型 ID，仅在 AI 面板显示上下文用量占比，不会作为 max_tokens 发给接口。"
 }

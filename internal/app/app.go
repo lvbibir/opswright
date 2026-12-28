@@ -827,6 +827,18 @@ func (a *App) Settings() settings.Settings { return a.settings }
 // Store returns the host store.
 func (a *App) Store() *assets.Store { return a.store }
 
+// providerTurnEqual compares providers ignoring ContextLimits, which only
+// drives the context usage badge and never changes an API request.
+func providerTurnEqual(a, b *settings.AIProvider) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	ac, bc := *a, *b
+	ac.ContextLimits = nil
+	bc.ContextLimits = nil
+	return reflect.DeepEqual(&ac, &bc)
+}
+
 // ApplySettings applies and saves settings.
 func (a *App) ApplySettings(s settings.Settings) error {
 	if !a.ready() {
@@ -855,7 +867,7 @@ func (a *App) ApplySettings(s settings.Settings) error {
 		all := old.AIReviewProvider != s.AIReviewProvider || old.AIReviewKind != s.AIReviewKind ||
 			old.AIReviewModel != s.AIReviewModel || old.AIReviewStrictness != s.AIReviewStrictness ||
 			old.AIRedact != s.AIRedact
-		if all || !reflect.DeepEqual(providerIn(old, c.ai.provider), providerIn(s, c.ai.provider)) || !reflect.DeepEqual(providerIn(old, old.AIReviewProvider), providerIn(s, s.AIReviewProvider)) {
+		if all || !providerTurnEqual(providerIn(old, c.ai.provider), providerIn(s, c.ai.provider)) || !providerTurnEqual(providerIn(old, old.AIReviewProvider), providerIn(s, s.AIReviewProvider)) {
 			a.invalidateAI(c)
 		} else if old.MaxToolCalls() != s.MaxToolCalls() {
 			// The built-in agent reads the limit as a turn starts or

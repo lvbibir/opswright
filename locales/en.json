@@ -2882,5 +2882,7 @@
   "aiContextSourceProvider": "reported by provider",
   "aiContextSourceEstimate": "local estimate",
   "aiContextUsed": "{used} tokens",
-  "aiContextShare": "{percent}% of limit"
+  "aiContextShare": "{percent}% of limit",
+  "aiModelContextLimit": "Context window limit (tokens)",
+  "aiModelContextLimitHint": "Applies to the model ID in the form. Only shows usage share in AI pane; never sent as max tokens."
 }
