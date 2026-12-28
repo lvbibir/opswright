@@ -505,6 +505,10 @@ type AIProvider struct {
 	TopP            *float64          `json:"topP,omitempty"`
 	MaxTokens       *int              `json:"maxTokens,omitempty"`
 	LegacyMaxTokens bool              `json:"legacyMaxTokens,omitempty"`
+	// ContextLimits maps a model ID to a manually configured context window
+	// size in tokens, used only to show usage share in the AI pane; never sent
+	// as MaxTokens to the provider. Unset models have no entry.
+	ContextLimits map[string]int `json:"contextLimits,omitempty"`
 	// Proxy is how the requests go out: "" the system's proxy settings,
 	// ProxyDirect none, else a proxy's ID.
 	Proxy string `json:"proxy,omitempty"`
@@ -576,6 +580,15 @@ const (
 	AIMaxTokensMax = 1_000_000
 	AIModelsMax    = 1000
 )
+
+const (
+	AIContextLimitMin = 1024
+	AIContextLimitMax = 10_000_000
+)
+
+// ValidContextLimit reports whether n is a valid manual context window size in
+// tokens. Unset models have no ContextLimits entry rather than a zero value.
+func ValidContextLimit(n int) bool { return n >= AIContextLimitMin && n <= AIContextLimitMax }
 
 // DefaultMaxToolCalls is how many tool calls one AI turn runs before it
 // pauses when AIMaxToolCalls is unset; AIMaxToolCallsMax bounds the setting.
@@ -1162,6 +1175,14 @@ func (p *AIProvider) normalize() {
 		p.Models = p.Models[:AIModelsMax]
 	}
 	p.Headers = cleanHeaders(p.Headers)
+	for model, n := range p.ContextLimits {
+		if !ValidContextLimit(n) {
+			delete(p.ContextLimits, model)
+		}
+	}
+	if len(p.ContextLimits) == 0 {
+		p.ContextLimits = nil
+	}
 }
 
 func cleanList(in []string) []string {
